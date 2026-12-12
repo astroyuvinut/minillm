@@ -26,11 +26,16 @@ class Sequence:
     output: list[int] = field(default_factory=list)
     status: Status = Status.WAITING
     finish_reason: str | None = None
-    slot: int | None = None
     generator: torch.Generator | None = None
+    num_cached: int = 0
+    preemptions: int = 0
     arrived: float = field(default_factory=time.perf_counter)
     first_token_at: float | None = None
     finished_at: float | None = None
+
+    @property
+    def all_tokens(self):
+        return self.prompt + self.output
 
     @property
     def length(self):
@@ -64,6 +69,11 @@ class Sequence:
         self.status = Status.FINISHED
         self.finish_reason = reason
         self.finished_at = now or time.perf_counter()
+
+    def preempt(self):
+        self.status = Status.WAITING
+        self.num_cached = 0
+        self.preemptions += 1
 
     @property
     def ttft(self):

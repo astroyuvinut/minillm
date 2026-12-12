@@ -49,3 +49,16 @@ def test_seed_is_reproducible():
     a = [sample(logits, params, g).tolist() for g in [make_generator(params, "cpu")] for _ in range(20)]
     b = [sample(logits, params, g).tolist() for g in [make_generator(params, "cpu")] for _ in range(20)]
     assert a == b
+
+
+def test_batched_filter_matches_single_row_filter():
+    from minillm.engine.sampler import filter_rows
+
+    torch.manual_seed(0)
+    logits = torch.randn(6, 300)
+    top_k = torch.tensor([0, 5, 50, 0, 1, 20])
+    top_p = torch.tensor([1.0, 1.0, 0.9, 0.5, 1.0, 0.8])
+    batched = torch.isfinite(filter_rows(logits, top_k, top_p))
+    for i in range(6):
+        single = torch.isfinite(filter_logits(logits[i:i + 1], int(top_k[i]), float(top_p[i])))
+        assert torch.equal(batched[i:i + 1], single)

@@ -125,7 +125,7 @@ class Qwen2(nn.Module):
         if cfg.tie_word_embeddings:
             self.lm_head.weight = self.embed.weight
 
-    def forward(self, input_ids, positions=None, cache=None, mask=None, last_only=False):
+    def forward(self, input_ids, positions=None, cache=None, mask=None, last_only=False, select=None):
         b, t = input_ids.shape
         if positions is None:
             start = cache.length if cache is not None else 0
@@ -138,6 +138,8 @@ class Qwen2(nn.Module):
 
         if cache is not None:
             cache.advance(t)
-        if last_only:
+        if select is not None:
+            x = x[torch.arange(b, device=x.device), select][:, None]
+        elif last_only:
             x = x[:, -1:]
         return self.lm_head(self.norm(x))

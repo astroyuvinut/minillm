@@ -28,7 +28,7 @@ def generate_naive(model, prompt_ids, params: SamplingParams, eos_ids=(), on_tok
         out.append(tok)
         if on_token:
             on_token(tok)
-        if tok in eos_ids:
+        if tok in eos_ids and not params.ignore_eos:
             break
         tokens = torch.cat([tokens, nxt[:, None]], dim=1)
     return out
@@ -48,7 +48,7 @@ def generate_cached(model, prompt_ids, params: SamplingParams, eos_ids=(), on_to
         out.append(tok)
         if on_token:
             on_token(tok)
-        if tok in eos_ids or i == params.max_tokens - 1:
+        if (tok in eos_ids and not params.ignore_eos) or i == params.max_tokens - 1:
             break
         logits = model(nxt[:, None], cache=cache)[:, -1]
     return out

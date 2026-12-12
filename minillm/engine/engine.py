@@ -1,23 +1,66 @@
+from dataclasses import dataclass
+
 import torch
 
+from minillm.engine.block_manager import BlockManager
 from minillm.engine.model_runner import ModelRunner
+from minillm.engine.paged_cache import PagedKVCache
 from minillm.engine.sampler import SamplingParams, make_generator
 from minillm.engine.scheduler import Scheduler
 from minillm.engine.sequence import Sequence
-from minillm.engine.slot_cache import SlotCache
+
+
+@dataclass
+class EngineConfig:
+    max_batch: int = 32
+    max_len: int = 2048
+    max_prefill_tokens: int = 4096
+    block_size: int = 16
+    num_blocks: int | None = None
+    kv_cache_gb: float | None = None
+    gpu_memory_fraction: float = 0.6
+    prefix_caching: bool = True
+    reserve_full: bool = False
+    cuda_graphs: bool | None = None
+
+
+def plan_num_blocks(model, cfg: EngineConfig):
+    if cfg.num_blocks is not None:
+        return cfg.num_blocks
+    dtype = model.embed.weight.dtype
+    per_block = PagedKVCache.bytes_per_block(model.cfg, cfg.block_size, dtype)
+    if cfg.kv_cache_gb is not None:
+        budget = cfg.kv_cache_gb * 2**30
+    elif model.embed.weight.device.type == "cuda":
+        free, _ = torch.cuda.mem_get_info()
+        budget = free * cfg.gpu_memory_fraction
+    else:
+        budget = per_block * (cfg.max_batch * -(-cfg.max_len // cfg.block_size) + 1)
+    return int(budget // per_block)
 
 
 class Engine:
-    def __init__(self, model, eos_ids=(), max_batch=32, max_len=2048, max_prefill_tokens=4096, cuda_graphs=None):
+    def __init__(self, model, eos_ids=(), config: EngineConfig | None = None, **overrides):
+        cfg = config or EngineConfig()
+        for k, v in overrides.items():
+            setattr(cfg, k, v)
+        if cfg.cuda_graphs is None:
+            cfg.cuda_graphs = model.embed.weight.device.type == "cuda"
+        self.cfg = cfg
         self.model = model
         self.eos_ids = set(eos_ids)
         self.device = model.embed.weight.device
-        if cuda_graphs is None:
-            cuda_graphs = self.device.type == "cuda"
-        self.cache = SlotCache(model.cfg, max_batch, max_len, self.device, model.embed.weight.dtype)
-        self.scheduler = Scheduler(self.cache, max_batch, max_prefill_tokens)
-        self.runner = ModelRunner(model, self.cache, cuda_graphs=cuda_graphs)
+
+        num_blocks = plan_num_blocks(model, cfg)
+        self.cache = PagedKVCache(model.cfg, num_blocks, cfg.block_size, self.device, model.embed.weight.dtype)
+        self.blocks = BlockManager(num_blocks, cfg.block_size, cfg.prefix_caching, cfg.reserve_full)
+        self.scheduler = Scheduler(self.blocks, cfg.max_batch, cfg.max_prefill_tokens, cfg.max_len)
+        self.runner = ModelRunner(model, self.cache, self.blocks, cfg.max_batch, cfg.max_len, cfg.cuda_graphs)
+
         self.steps = 0
+        self.prefill_steps = 0
+        self.peak_running = 0
+        self.decode_rows = 0
 
     def add(self, prompt, params: SamplingParams | None = None, on_token=None):
         params = params or SamplingParams()
@@ -35,20 +78,27 @@ class Engine:
     def step(self):
         batch = self.scheduler.schedule()
         if not batch:
-            return
+            return batch
 
         if batch.decode:
             logits = self.runner.decode(batch.decode)
             for seq, tok in zip(batch.decode, self.runner.sample(batch.decode, logits)):
                 seq.append(tok, self.eos_ids)
+            self.decode_rows += len(batch.decode)
 
-        for seq in batch.prefill:
-            logits = self.runner.prefill(seq)
-            seq.append(self.runner.sample([seq], logits)[0], self.eos_ids)
+        if batch.prefill:
+            logits = self.runner.prefill(batch.prefill)
+            for seq in batch.prefill:
+                self.blocks.commit(seq)
+            for seq, tok in zip(batch.prefill, self.runner.sample(batch.prefill, logits)):
+                seq.append(tok, self.eos_ids)
+            self.prefill_steps += 1
 
         self.scheduler.reap()
         self.scheduler.admit(batch.prefill)
+        self.peak_running = max(self.peak_running, len(self.scheduler.running))
         self.steps += 1
+        return batch
 
     def run(self):
         while self.has_work():
@@ -58,3 +108,15 @@ class Engine:
         seqs = [self.add(p, params) for p in prompts]
         self.run()
         return [s.output for s in seqs]
+
+    def stats(self):
+        return {
+            "steps": self.steps,
+            "prefill_steps": self.prefill_steps,
+            "preemptions": self.scheduler.num_preemptions,
+            "peak_running": self.peak_running,
+            "kv_blocks": self.blocks.usable_blocks,
+            "kv_blocks_used": self.blocks.num_used,
+            "kv_cache_mb": self.cache.nbytes / 2**20,
+            "prefix_hit_rate": self.blocks.prefix_hit_rate,
+        }

@@ -9,6 +9,10 @@ from minillm.generate import generate_cached
 from conftest import PROMPTS
 
 EXTRA = ["hi", "Name three prime numbers.", "Translate 'good morning' to French."]
+SYSTEM = ("You are a careful assistant. Answer in plain English, keep answers short, "
+          "and say when you are not sure. Do not invent facts. ") * 3
+
+GPU = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a gpu")
 
 
 @pytest.fixture
@@ -20,17 +24,30 @@ def reference(model, tok, prompt, params):
     return generate_cached(model, prompt, params, tok.eos_ids)
 
 
+def make(model, tok, **kw):
+    kw.setdefault("max_len", 256)
+    kw.setdefault("cuda_graphs", False)
+    return Engine(model, tok.eos_ids, **kw)
+
+
+def run_checked(engine):
+    while engine.has_work():
+        engine.step()
+        engine.blocks.check()
+
+
 def test_greedy_matches_single_requests_with_queueing(model, tok, prompts):
     params = SamplingParams(temperature=0.0, max_tokens=24)
-    engine = Engine(model, tok.eos_ids, max_batch=3, max_len=256)
-    outs = engine.generate(prompts, params)
-    for p, got in zip(prompts, outs):
-        assert got == reference(model, tok, p, params)
-    assert engine.cache.used == 0
+    engine = make(model, tok, max_batch=3)
+    seqs = [engine.add(p, params) for p in prompts]
+    run_checked(engine)
+    for seq, p in zip(seqs, prompts):
+        assert seq.output == reference(model, tok, p, params)
+    assert engine.blocks.num_used == 0
 
 
 def test_seeded_sampling_matches_single_requests(model, tok, prompts):
-    engine = Engine(model, tok.eos_ids, max_batch=4, max_len=256)
+    engine = make(model, tok, max_batch=4)
     params = [SamplingParams(temperature=0.9, top_p=0.9, max_tokens=20, seed=100 + i) for i in range(len(prompts))]
     seqs = [engine.add(p, sp) for p, sp in zip(prompts, params)]
     engine.run()
@@ -38,9 +55,17 @@ def test_seeded_sampling_matches_single_requests(model, tok, prompts):
         assert seq.output == reference(model, tok, p, sp)
 
 
+def test_unseeded_sampling_runs_and_respects_top_k(model, tok, prompts):
+    engine = make(model, tok, max_batch=6)
+    params = SamplingParams(temperature=1.0, top_k=1, max_tokens=12)
+    outs = engine.generate(prompts, params)
+    greedy = SamplingParams(temperature=0.0, max_tokens=12)
+    assert outs == [reference(model, tok, p, greedy) for p in prompts]
+
+
 def test_requests_can_join_mid_flight(model, tok, prompts):
     params = SamplingParams(temperature=0.0, max_tokens=20)
-    engine = Engine(model, tok.eos_ids, max_batch=8, max_len=256)
+    engine = make(model, tok, max_batch=8)
     first = [engine.add(p, params) for p in prompts[:2]]
     for _ in range(5):
         engine.step()
@@ -51,7 +76,7 @@ def test_requests_can_join_mid_flight(model, tok, prompts):
 
 
 def test_mixed_lengths_finish_independently(model, tok, prompts):
-    engine = Engine(model, tok.eos_ids, max_batch=4, max_len=256)
+    engine = make(model, tok, max_batch=4)
     lens = [1, 5, 17, 40]
     seqs = [engine.add(prompts[i], SamplingParams(max_tokens=n, ignore_eos=True)) for i, n in enumerate(lens)]
     engine.run()
@@ -61,44 +86,110 @@ def test_mixed_lengths_finish_independently(model, tok, prompts):
 
 
 def test_too_long_is_rejected(model, tok):
-    engine = Engine(model, tok.eos_ids, max_batch=2, max_len=32)
+    engine = make(model, tok, max_batch=2, max_len=32)
     seq = engine.add(list(range(30)), SamplingParams(max_tokens=10))
     assert seq.done and seq.finish_reason == "too_long"
     assert not engine.has_work()
 
 
-def test_abort_frees_slot(model, tok, prompts):
-    engine = Engine(model, tok.eos_ids, max_batch=2, max_len=256)
+def test_abort_frees_blocks(model, tok, prompts):
+    engine = make(model, tok, max_batch=2, prefix_caching=False)
     a = engine.add(prompts[0], SamplingParams(max_tokens=50, ignore_eos=True))
     b = engine.add(prompts[1], SamplingParams(max_tokens=50, ignore_eos=True))
     engine.step()
     engine.step()
+    used_by_a = len(engine.blocks.table(a))
+    before = engine.blocks.num_used
     engine.abort(a.id)
-    assert a.finish_reason == "abort" and engine.cache.used == 1
+    assert a.finish_reason == "abort"
+    assert engine.blocks.num_used == before - used_by_a
     engine.run()
     assert b.status == Status.FINISHED and len(b.output) == 50
-    assert engine.cache.used == 0
+    assert engine.blocks.num_used == 0
 
 
 def test_streaming_callback_sees_every_token(model, tok, prompts):
     seen = []
-    engine = Engine(model, tok.eos_ids, max_batch=2, max_len=256)
+    engine = make(model, tok, max_batch=2)
     seq = engine.add(prompts[0], SamplingParams(max_tokens=15), on_token=seen.append)
     engine.run()
     assert seen == seq.output
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="cuda graphs need a gpu")
+def test_block_reuse_does_not_leak_old_kv(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=12)
+    engine = make(model, tok, max_batch=1, prefix_caching=False)
+    long_first = engine.add(prompts[0], SamplingParams(max_tokens=60, ignore_eos=True))
+    short_next = engine.add(prompts[3], params)
+    engine.run()
+    assert len(long_first.output) == 60
+    assert short_next.output == reference(model, tok, prompts[3], params)
+
+
+def test_preemption_under_memory_pressure_keeps_outputs_exact(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=48, ignore_eos=True)
+    need = max(-(-(len(p) + 48) // 16) for p in prompts[:4])
+    engine = make(model, tok, max_batch=4, num_blocks=need * 2 + 2, prefix_caching=False)
+    seqs = [engine.add(p, params) for p in prompts[:4]]
+    run_checked(engine)
+    assert engine.scheduler.num_preemptions > 0
+    for seq, p in zip(seqs, prompts[:4]):
+        assert seq.output == reference(model, tok, p, params)
+
+
+def test_prefix_cache_hits_and_outputs_match(model, tok):
+    params = SamplingParams(temperature=0.0, max_tokens=16)
+    questions = ["What is 2+2?", "Name a color.", "Say hello in Spanish.", "What is the capital of Japan?"]
+    prompts = [tok.encode_chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": q}])
+               for q in questions]
+    engine = make(model, tok, max_batch=4)
+    first = engine.add(prompts[0], params)
+    engine.run()
+    rest = [engine.add(p, params) for p in prompts[1:]]
+    run_checked(engine)
+
+    assert all(s.num_cached > 0 for s in rest)
+    assert engine.blocks.prefix_hit_rate > 0.4
+    for seq, p in zip([first] + rest, prompts):
+        assert seq.output == reference(model, tok, p, params)
+
+
+def test_same_prompt_twice_hits_cache_but_recomputes_last_block(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=10)
+    engine = make(model, tok, max_batch=2)
+    a = engine.add(prompts[0], params)
+    engine.run()
+    b = engine.add(prompts[0], params)
+    engine.run()
+    assert 0 < b.num_cached < len(prompts[0])
+    assert a.output == b.output
+
+
+def test_reserve_full_admits_fewer_requests(model, tok, prompts):
+    params = SamplingParams(max_tokens=200, ignore_eos=True)
+    stats = {}
+    for reserve in (True, False):
+        engine = make(model, tok, max_batch=8, num_blocks=60, max_len=512, reserve_full=reserve,
+                      prefix_caching=False)
+        for p in prompts:
+            engine.add(p, params)
+        for _ in range(3):
+            engine.step()
+        stats[reserve] = len(engine.scheduler.running)
+    assert stats[False] > stats[True]
+
+
+@GPU
 def test_cuda_graph_decode_matches_eager(model, tok, prompts):
     params = SamplingParams(temperature=0.0, max_tokens=30)
-    eager = Engine(model, tok.eos_ids, max_batch=4, max_len=256, cuda_graphs=False).generate(prompts, params)
+    eager = make(model, tok, max_batch=4).generate(prompts, params)
     graphed = Engine(model, tok.eos_ids, max_batch=4, max_len=256, cuda_graphs=True)
-    assert graphed.runner.graphed is not None
+    assert graphed.runner.graphs
     assert graphed.generate(prompts, params) == eager
-    assert graphed.cache.used == 0
+    assert graphed.blocks.num_used == 0
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="cuda graphs need a gpu")
+@GPU
 def test_cuda_graph_seeded_sampling_matches_single(model, tok, prompts):
     engine = Engine(model, tok.eos_ids, max_batch=3, max_len=256, cuda_graphs=True)
     params = [SamplingParams(temperature=0.8, top_k=50, max_tokens=20, seed=i) for i in range(len(prompts))]
@@ -108,11 +199,14 @@ def test_cuda_graph_seeded_sampling_matches_single(model, tok, prompts):
         assert seq.output == reference(model, tok, p, sp)
 
 
-def test_slot_reuse_does_not_leak_old_kv(model, tok, prompts):
-    params = SamplingParams(temperature=0.0, max_tokens=12)
-    engine = Engine(model, tok.eos_ids, max_batch=1, max_len=256)
-    long_first = engine.add(prompts[0], SamplingParams(max_tokens=60, ignore_eos=True))
-    short_next = engine.add(prompts[3], params)
-    engine.run()
-    assert len(long_first.output) == 60
-    assert short_next.output == reference(model, tok, prompts[3], params)
+@GPU
+def test_cuda_graph_with_preemption(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=40, ignore_eos=True)
+    need = max(-(-(len(p) + 40) // 16) for p in prompts[:4])
+    engine = Engine(model, tok.eos_ids, max_batch=4, max_len=256, cuda_graphs=True, num_blocks=need * 2 + 2,
+                    prefix_caching=False)
+    seqs = [engine.add(p, params) for p in prompts[:4]]
+    run_checked(engine)
+    assert engine.scheduler.num_preemptions > 0
+    for seq, p in zip(seqs, prompts[:4]):
+        assert seq.output == reference(model, tok, p, params)
