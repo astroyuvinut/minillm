@@ -1,0 +1,25 @@
+[project]
+name = "minillm"
+version = "0.1.0"
+description = "A small LLM inference engine written from scratch in PyTorch"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.5",
+    "safetensors",
+    "transformers",
+    "tokenizers",
+    "huggingface_hub",
+    "numpy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "matplotlib"]
+server = ["fastapi", "uvicorn", "openai"]
+
+[tool.setuptools.packages.find]
+include = ["minillm*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
