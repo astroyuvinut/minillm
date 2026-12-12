@@ -12,6 +12,9 @@ dependencies = [
     "numpy",
 ]
 
+[project.scripts]
+minillm-serve = "minillm.server.app:main"
+
 [project.optional-dependencies]
 dev = ["pytest", "matplotlib"]
 server = ["fastapi", "uvicorn", "openai"]
