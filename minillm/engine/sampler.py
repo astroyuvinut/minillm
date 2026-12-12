@@ -10,6 +10,7 @@ class SamplingParams:
     top_p: float = 1.0
     max_tokens: int = 128
     seed: int | None = None
+    ignore_eos: bool = False
 
     @property
     def greedy(self):
