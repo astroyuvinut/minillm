@@ -6,7 +6,7 @@ MODES = ("w8a16", "w8a8")
 MIN_ROWS = 32
 
 try:
-    from minillm.quant.triton_int8 import w8a16_matmul
+    from minillm.kernels.int8_matmul import w8a16_matmul
 except ImportError:
     w8a16_matmul = None
 

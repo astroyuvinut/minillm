@@ -1,9 +1,11 @@
 import pytest
 import torch
 
-pytest.importorskip("triton")
-if not torch.cuda.is_available():
+from conftest import HAS_GPU
+
+if not HAS_GPU:
     pytest.skip("needs a gpu", allow_module_level=True)
+pytest.importorskip("triton")
 
 from minillm.kernels.paged_attention import paged_decode_attention, reference_decode_attention
 

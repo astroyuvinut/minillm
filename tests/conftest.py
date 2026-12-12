@@ -7,7 +7,8 @@ from minillm.model.loader import load_qwen2
 from minillm.tokenizer import Tokenizer
 
 CKPT = Path(__file__).resolve().parents[1] / "checkpoints" / "qwen2.5-0.5b-instruct"
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+HAS_GPU = torch.cuda.is_available() and torch.cuda.device_count() > 0
+DEVICE = "cuda" if HAS_GPU else "cpu"
 
 PROMPTS = [
     "Explain what a KV cache is in two sentences.",
@@ -20,7 +21,7 @@ def pytest_collection_modifyitems(config, items):
     if not CKPT.exists():
         skip = pytest.mark.skip(reason=f"no checkpoint at {CKPT}")
         for item in items:
-            if "model" in item.fixturenames or "hf_model" in item.fixturenames:
+            if {"model", "hf_model", "tok"} & set(item.fixturenames):
                 item.add_marker(skip)
 
 

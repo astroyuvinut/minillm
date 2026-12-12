@@ -6,13 +6,13 @@ from minillm.engine.sampler import SamplingParams
 from minillm.engine.sequence import Status
 from minillm.generate import generate_cached
 
-from conftest import PROMPTS
+from conftest import HAS_GPU, PROMPTS
 
 EXTRA = ["hi", "Name three prime numbers.", "Translate 'good morning' to French."]
 SYSTEM = ("You are a careful assistant. Answer in plain English, keep answers short, "
           "and say when you are not sure. Do not invent facts. ") * 3
 
-GPU = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a gpu")
+GPU = pytest.mark.skipif(not HAS_GPU, reason="needs a gpu")
 
 
 @pytest.fixture

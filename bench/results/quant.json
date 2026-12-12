@@ -18,8 +18,8 @@
       "top1_agreement": 1.0,
       "tokens": 52457,
       "weight_mb": 942.292724609375,
-      "decode_tok_s_b1": 163.38419730187545,
-      "decode_tok_s_b32": 3864.1739097105556
+      "decode_tok_s_b1": 191.47327616335693,
+      "decode_tok_s_b32": 5412.187781812429
     },
     "int8 w8a16, layers only": {
       "perplexity": 8.410097040240375,
@@ -27,8 +27,8 @@
       "top1_agreement": 0.9750271651066588,
       "tokens": 52457,
       "weight_mb": 602.202880859375,
-      "decode_tok_s_b1": 216.19335522943106,
-      "decode_tok_s_b32": 5381.094046292987
+      "decode_tok_s_b1": 262.3786882913218,
+      "decode_tok_s_b32": 6889.213839116738
     },
     "int8 w8a16": {
       "perplexity": 8.414829347124952,
@@ -36,8 +36,8 @@
       "top1_agreement": 0.9715767199801743,
       "tokens": 52457,
       "weight_mb": 472.954345703125,
-      "decode_tok_s_b1": 237.82105377736528,
-      "decode_tok_s_b32": 5448.12200069926
+      "decode_tok_s_b1": 304.6227211869033,
+      "decode_tok_s_b32": 7720.956780308137
     },
     "int8 w8a8": {
       "perplexity": 8.657733260897704,
@@ -45,8 +45,8 @@
       "top1_agreement": 0.9128047734334789,
       "tokens": 52457,
       "weight_mb": 472.954345703125,
-      "decode_tok_s_b1": 127.36356426934569,
-      "decode_tok_s_b32": 3902.642410955257
+      "decode_tok_s_b1": 154.6633787816185,
+      "decode_tok_s_b32": 4642.219833368535
     }
   }
 }

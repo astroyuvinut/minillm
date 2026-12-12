@@ -29,11 +29,14 @@ def chunk_buckets(budget, smallest=32):
     return sizes + [budget]
 
 
-def key_buckets(largest, smallest=64):
+def key_buckets(largest, smallest=64, linear_from=1024, step=512):
     sizes, n = [], smallest
-    while n < largest:
+    while n < min(largest, linear_from):
         sizes.append(n)
         n *= 2
+    while n < largest:
+        sizes.append(n)
+        n += step
     return sizes + [n]
 
 

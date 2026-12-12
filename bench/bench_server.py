@@ -145,15 +145,19 @@ def main():
                                 env={**os.environ, "PYTHONWARNINGS": "ignore"})
     try:
         wait_ready(url, proc)
-        rng = random.Random(args.seed)
-        prompts = [rng.choice(STYLES).format(rng.choice(TOPICS)) for _ in range(args.requests)]
-        if args.long_prompts:
-            prompts = [p + " Use this background material:\n" + background(rng) for p in prompts]
-        max_tokens = [rng.randint(32, 256) for _ in range(args.requests)]
+        def workload(salt, n):
+            rng = random.Random(args.seed * 1000 + salt)
+            prompts = [rng.choice(STYLES).format(rng.choice(TOPICS)) for _ in range(n)]
+            if args.long_prompts:
+                prompts = [p + " Use this background material:\n" + background(rng) for p in prompts]
+            return prompts, [rng.randint(32, 256) for _ in range(n)]
+
         rows = []
         with mp.Pool(args.client_procs) as pool:
-            level(pool, args.client_procs, url, "minillm", prompts[:8], 8, [16] * 8)
-            for c in args.concurrency:
+            warm, _ = workload(0, 32)
+            level(pool, args.client_procs, url, "minillm", warm, 16, [64] * 32)
+            for i, c in enumerate(args.concurrency, start=1):
+                prompts, max_tokens = workload(i, args.requests)
                 r = level(pool, args.client_procs, url, "minillm", prompts, c, max_tokens)
                 rows.append(r)
                 print(f"c={c:3d}  {r['output_tok_s']:7.1f} tok/s  {r['req_s']:5.2f} req/s  "

@@ -14,20 +14,20 @@
     "skip_compile": false
   },
   "results": {
-    "hf_eager": {
-      "single_tok_s": 10.565889346158217,
-      "batched_tok_s": 263.39700582263896
-    },
-    "hf_static_compiled": {
-      "single_tok_s": 134.7552468352213
-    },
     "minillm_fp16": {
-      "single_tok_s": 157.93880969275207,
-      "batched_tok_s": 3329.315830243899
+      "single_tok_s": 169.44158144079873,
+      "batched_tok_s": 3482.222387520236
     },
     "minillm_int8": {
-      "single_tok_s": 266.03394925873204,
-      "batched_tok_s": 4775.196575122303
+      "single_tok_s": 276.53269053934923,
+      "batched_tok_s": 4788.842552018029
+    },
+    "hf_eager": {
+      "single_tok_s": 12.807011454560346,
+      "batched_tok_s": 201.11543030269735
+    },
+    "hf_static_compiled": {
+      "single_tok_s": 156.48009756591154
     }
   }
 }

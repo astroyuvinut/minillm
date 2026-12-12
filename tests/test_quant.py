@@ -8,9 +8,9 @@ from minillm.model.loader import load_qwen2
 from minillm.quant import int8
 from minillm.quant.int8 import Int8Linear, quantize_model, quantize_per_channel, weight_bytes
 
-from conftest import CKPT, PROMPTS
+from conftest import CKPT, HAS_GPU, PROMPTS
 
-GPU = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a gpu")
+GPU = pytest.mark.skipif(not HAS_GPU, reason="needs a gpu")
 
 
 def test_per_channel_roundtrip_error_is_bounded():
@@ -38,7 +38,7 @@ def test_int8_linear_close_to_fp32(mode):
     x = torch.randn(3, 5, 256)
     ref = lin(x)
     if mode == "w8a8":
-        if not torch.cuda.is_available():
+        if not HAS_GPU:
             pytest.skip("int8 matmul needs a gpu")
         q, x, ref = q.cuda(), x.cuda(), ref.cuda()
     out = q(x)

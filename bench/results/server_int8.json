@@ -1,0 +1,84 @@
+{
+  "device": {
+    "torch": "2.11.0+cu128",
+    "python": "3.13.5",
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_gb": 8.0,
+    "cuda": "12.8"
+  },
+  "args": {
+    "url": null,
+    "port": 8123,
+    "int8": "w8a16",
+    "requests": 128,
+    "concurrency": [
+      1,
+      8,
+      32,
+      64
+    ],
+    "seed": 0,
+    "name": "server_int8",
+    "server_args": "",
+    "long_prompts": false,
+    "client_procs": 4
+  },
+  "rows": [
+    {
+      "concurrency": 1,
+      "client_procs": 1,
+      "requests": 128,
+      "wall_s": 111.00587677955627,
+      "output_tok_s": 157.1718588795758,
+      "req_s": 1.1530921038909672,
+      "ttft_ms_p50": 12.02535629272461,
+      "ttft_ms_p99": 15.589237213134766,
+      "server_ttft_ms_mean": 7.4834843750000015,
+      "itl_ms_p50": 5.897283554077148,
+      "itl_ms_p99": 10.306835174560547,
+      "e2e_s_mean": 0.867139870300889
+    },
+    {
+      "concurrency": 8,
+      "client_procs": 4,
+      "requests": 128,
+      "wall_s": 20.95666790008545,
+      "output_tok_s": 906.3940933053842,
+      "req_s": 6.107841218377951,
+      "ttft_ms_p50": 26.929378509521484,
+      "ttft_ms_p99": 41.998863220214844,
+      "server_ttft_ms_mean": 14.776632812499995,
+      "itl_ms_p50": 6.981611251831055,
+      "itl_ms_p99": 18.22376251220703,
+      "e2e_s_mean": 1.1539888978004456
+    },
+    {
+      "concurrency": 32,
+      "client_procs": 4,
+      "requests": 128,
+      "wall_s": 8.294016361236572,
+      "output_tok_s": 2259.219078415986,
+      "req_s": 15.432812575368034,
+      "ttft_ms_p50": 41.34106636047363,
+      "ttft_ms_p99": 128.76081466674805,
+      "server_ttft_ms_mean": 19.602203125000003,
+      "itl_ms_p50": 11.251211166381836,
+      "itl_ms_p99": 21.944761276245117,
+      "e2e_s_mean": 1.7847412060946226
+    },
+    {
+      "concurrency": 64,
+      "client_procs": 4,
+      "requests": 128,
+      "wall_s": 7.2023701667785645,
+      "output_tok_s": 2690.5032025960536,
+      "req_s": 17.771927439998702,
+      "ttft_ms_p50": 107.35321044921875,
+      "ttft_ms_p99": 255.7828426361084,
+      "server_ttft_ms_mean": 35.55228906250001,
+      "itl_ms_p50": 18.760204315185547,
+      "itl_ms_p99": 31.881332397460938,
+      "e2e_s_mean": 2.9453936368227005
+    }
+  ]
+}

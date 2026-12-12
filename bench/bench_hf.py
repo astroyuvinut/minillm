@@ -89,6 +89,16 @@ def main():
     max_len = max(len(p) for p, _ in reqs) + 256 + 16
     results = {}
 
+    for name, mode in [("minillm_fp16", None), ("minillm_int8", "w8a16")]:
+        model = load_qwen2(CKPT, "cuda", torch.float16)
+        if mode:
+            quantize_model(model, mode)
+        results[name] = {"single_tok_s": ours_single(model, tok, ids, args.tokens),
+                         "batched_tok_s": ours_batched(model, tok, reqs, args.batch, max_len)}
+        print(f"{name}:", results[name])
+        del model
+        torch.cuda.empty_cache()
+
     hf = AutoModelForCausalLM.from_pretrained(CKPT, dtype=torch.float16, attn_implementation="sdpa").cuda().eval()
     results["hf_eager"] = {"single_tok_s": hf_single(hf, ids, args.tokens),
                            "batched_tok_s": hf_batched(hf, tok, reqs, args.batch)}
@@ -102,16 +112,6 @@ def main():
         print("hf static cache + compile:", results["hf_static_compiled"])
     del hf
     torch.cuda.empty_cache()
-
-    for name, mode in [("minillm_fp16", None), ("minillm_int8", "w8a16")]:
-        model = load_qwen2(CKPT, "cuda", torch.float16)
-        if mode:
-            quantize_model(model, mode)
-        results[name] = {"single_tok_s": ours_single(model, tok, ids, args.tokens),
-                         "batched_tok_s": ours_batched(model, tok, reqs, args.batch, max_len)}
-        print(f"{name}:", results[name])
-        del model
-        torch.cuda.empty_cache()
 
     save("hf_comparison", {"args": vars(args), "results": results})
 

@@ -7,57 +7,44 @@
     "cuda": "12.8"
   },
   "dtype": "torch.float16",
-  "requests": 32,
+  "requests": 128,
   "output_len_range": [
-    16,
-    128
+    32,
+    256
   ],
-  "prompt_tokens_mean": 41.3125,
+  "prompt_tokens_mean": 41.2265625,
   "rows": [
     {
-      "concurrency": 1,
-      "static_tok_s": 22.236312369810342,
-      "static_utilization": 1.0,
-      "continuous_eager_tok_s": 20.528037674919887,
-      "continuous_tok_s": 155.3647540208032,
-      "continuous_utilization": 1.0,
-      "engine_steps": 2571
-    },
-    {
-      "concurrency": 4,
-      "static_tok_s": 61.58540567405394,
-      "static_utilization": 0.6963705308775732,
-      "continuous_eager_tok_s": 63.998267013555704,
-      "continuous_tok_s": 368.56966356582507,
-      "continuous_utilization": 0.9208452722063037,
-      "engine_steps": 698
-    },
-    {
       "concurrency": 8,
-      "static_tok_s": 73.58201342603533,
-      "static_utilization": 0.6351284584980237,
-      "continuous_eager_tok_s": 93.05164711694553,
-      "continuous_tok_s": 535.3645785928509,
-      "continuous_utilization": 0.8780737704918032,
-      "engine_steps": 366
+      "static_tok_s": 94.59368122433929,
+      "static_utilization": 0.6016533195556704,
+      "continuous_tok_s": 1408.0841837250239,
+      "continuous_utilization": 0.9436790923824959,
+      "engine_steps": 2468
     },
     {
       "concurrency": 16,
-      "static_tok_s": 154.78045019245107,
-      "static_utilization": 0.6326279527559056,
-      "continuous_eager_tok_s": 141.99002146482965,
-      "continuous_tok_s": 696.7036163468191,
-      "continuous_utilization": 0.6986413043478261,
-      "engine_steps": 230
+      "static_tok_s": 186.44927161929357,
+      "static_utilization": 0.5917174796747967,
+      "continuous_tok_s": 2489.0120843579643,
+      "continuous_utilization": 0.8923371647509578,
+      "engine_steps": 1305
     },
     {
       "concurrency": 32,
-      "static_tok_s": 310.6144458745199,
-      "static_utilization": 0.627685546875,
-      "continuous_eager_tok_s": 234.27385065901814,
-      "continuous_tok_s": 823.183406158538,
-      "continuous_utilization": 0.627685546875,
-      "engine_steps": 128
+      "static_tok_s": 362.0472469908414,
+      "static_utilization": 0.5782025819265144,
+      "continuous_tok_s": 4118.614233085019,
+      "continuous_utilization": 0.8075589459084604,
+      "engine_steps": 721
+    },
+    {
+      "concurrency": 64,
+      "static_tok_s": 660.2512981218575,
+      "static_utilization": 0.5697162426614482,
+      "continuous_tok_s": 6512.187002938712,
+      "continuous_utilization": 0.6707949308755761,
+      "engine_steps": 434
     }
   ]
 }
