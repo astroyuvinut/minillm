@@ -14,7 +14,9 @@ from minillm.engine.sequence import Sequence
 class EngineConfig:
     max_batch: int = 32
     max_len: int = 2048
-    max_prefill_tokens: int = 4096
+    max_prefill_tokens: int = 512
+    max_prefill_seqs: int = 16
+    chunked_prefill: bool = True
     block_size: int = 16
     num_blocks: int | None = None
     kv_cache_gb: float | None = None
@@ -54,11 +56,17 @@ class Engine:
         num_blocks = plan_num_blocks(model, cfg)
         self.cache = PagedKVCache(model.cfg, num_blocks, cfg.block_size, self.device, model.dtype)
         self.blocks = BlockManager(num_blocks, cfg.block_size, cfg.prefix_caching, cfg.reserve_full)
-        self.scheduler = Scheduler(self.blocks, cfg.max_batch, cfg.max_prefill_tokens, cfg.max_len)
-        self.runner = ModelRunner(model, self.cache, self.blocks, cfg.max_batch, cfg.max_len, cfg.cuda_graphs)
+        max_keys = 2 * cfg.max_len
+        self.scheduler = Scheduler(self.blocks, cfg.max_batch, cfg.max_prefill_tokens, cfg.max_len,
+                                   chunked=cfg.chunked_prefill, max_prefill_seqs=cfg.max_prefill_seqs,
+                                   max_prefill_keys=max_keys)
+        self.runner = ModelRunner(model, self.cache, self.blocks, cfg.max_batch, cfg.max_len, cfg.cuda_graphs,
+                                  max_prefill_tokens=cfg.max_prefill_tokens, max_prefill_seqs=cfg.max_prefill_seqs,
+                                  max_prefill_keys=max_keys)
 
         self.steps = 0
         self.prefill_steps = 0
+        self.prefill_tokens = 0
         self.peak_running = 0
         self.decode_rows = 0
 
@@ -87,16 +95,24 @@ class Engine:
             self.decode_rows += len(batch.decode)
 
         if batch.prefill:
-            logits = self.runner.prefill(batch.prefill)
-            for seq in batch.prefill:
-                self.blocks.commit(seq)
-            for seq, tok in zip(batch.prefill, self.runner.sample(batch.prefill, logits)):
-                seq.append(tok, self.eos_ids)
+            logits = self.runner.prefill(batch.prefill, batch.chunks)
+            ready = []
+            for i, (seq, n) in enumerate(zip(batch.prefill, batch.chunks)):
+                seq.num_computed += n
+                if seq.prefill_remaining == 0:
+                    self.blocks.commit(seq)
+                    ready.append(i)
+            if ready:
+                seqs = [batch.prefill[i] for i in ready]
+                rows = logits if len(ready) == len(batch.prefill) else logits[ready]
+                for seq, tok in zip(seqs, self.runner.sample(seqs, rows)):
+                    seq.append(tok, self.eos_ids)
             self.prefill_steps += 1
+            self.prefill_tokens += sum(batch.chunks)
 
         self.scheduler.reap()
         self.scheduler.admit(batch.prefill)
-        self.peak_running = max(self.peak_running, len(self.scheduler.running))
+        self.peak_running = max(self.peak_running, self.scheduler.num_active)
         self.steps += 1
         return batch
 
@@ -113,6 +129,7 @@ class Engine:
         return {
             "steps": self.steps,
             "prefill_steps": self.prefill_steps,
+            "prefill_tokens": self.prefill_tokens,
             "preemptions": self.scheduler.num_preemptions,
             "peak_running": self.peak_running,
             "kv_blocks": self.blocks.usable_blocks,

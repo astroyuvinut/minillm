@@ -1,0 +1,49 @@
+{
+  "device": {
+    "torch": "2.11.0+cu128",
+    "python": "3.13.5",
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_gb": 8.0,
+    "cuda": "12.8"
+  },
+  "args": {
+    "url": null,
+    "port": 8123,
+    "int8": null,
+    "requests": 96,
+    "concurrency": [
+      16,
+      32
+    ],
+    "seed": 0,
+    "name": "server_long_unchunked",
+    "server_args": "--no-chunked-prefill --max-prefill-tokens 2048",
+    "long_prompts": true
+  },
+  "rows": [
+    {
+      "concurrency": 16,
+      "requests": 96,
+      "wall_s": 19.135858699999517,
+      "output_tok_s": 636.3968396150577,
+      "req_s": 5.016759451719949,
+      "ttft_ms_p50": 150.83679999952437,
+      "ttft_ms_p99": 944.4376999963424,
+      "itl_ms_p50": 14.278299997386057,
+      "itl_ms_p99": 128.78679999994347,
+      "e2e_s_mean": 3.0384718489585034
+    },
+    {
+      "concurrency": 32,
+      "requests": 96,
+      "wall_s": 9.76525550000224,
+      "output_tok_s": 1218.6061081553134,
+      "req_s": 9.830771964950427,
+      "ttft_ms_p50": 70.586199995887,
+      "ttft_ms_p99": 424.53190000378527,
+      "itl_ms_p50": 20.750200004840735,
+      "itl_ms_p99": 35.826300001644995,
+      "e2e_s_mean": 2.7985324979166157
+    }
+  ]
+}

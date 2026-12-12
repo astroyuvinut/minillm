@@ -225,6 +225,8 @@ def main():
     ap.add_argument("--kv-cache-gb", type=float, default=None)
     ap.add_argument("--max-waiting", type=int, default=256)
     ap.add_argument("--no-prefix-caching", action="store_true")
+    ap.add_argument("--max-prefill-tokens", type=int, default=1024)
+    ap.add_argument("--no-chunked-prefill", action="store_true")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -236,7 +238,8 @@ def main():
         quantize_model(model, args.int8)
     tok = Tokenizer(args.ckpt)
     engine = Engine(model, tok.eos_ids, max_batch=args.max_batch, max_len=args.max_len,
-                    kv_cache_gb=args.kv_cache_gb, prefix_caching=not args.no_prefix_caching)
+                    kv_cache_gb=args.kv_cache_gb, prefix_caching=not args.no_prefix_caching,
+                    max_prefill_tokens=args.max_prefill_tokens, chunked_prefill=not args.no_chunked_prefill)
     engine.generate([tok.encode_chat("warm up")], SamplingParams(max_tokens=4))
     log.info("engine ready: %s", engine.stats())
 

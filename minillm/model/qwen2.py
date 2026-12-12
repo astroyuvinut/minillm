@@ -148,7 +148,8 @@ class Qwen2(nn.Module):
         if cache is not None:
             cache.advance(t)
         if select is not None:
-            x = x[torch.arange(b, device=x.device), select][:, None]
+            rows = torch.arange(b, device=x.device)
+            x = x[rows[:, None], select] if select.dim() == 2 else x[rows, select][:, None]
         elif last_only:
             x = x[:, -1:]
         return self.lm_head(self.norm(x))

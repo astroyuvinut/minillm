@@ -179,6 +179,80 @@ def test_reserve_full_admits_fewer_requests(model, tok, prompts):
     assert stats[False] > stats[True]
 
 
+@pytest.mark.parametrize("budget", [7, 16, 50])
+def test_chunked_prefill_matches_single_requests(model, tok, prompts, budget):
+    params = SamplingParams(temperature=0.0, max_tokens=16)
+    engine = make(model, tok, max_batch=4, max_prefill_tokens=budget, prefix_caching=False)
+    seqs = [engine.add(p, params) for p in prompts]
+    run_checked(engine)
+    total = sum(len(p) for p in prompts)
+    assert engine.prefill_tokens == total
+    assert engine.prefill_steps >= -(-total // budget)
+    for seq, p in zip(seqs, prompts):
+        assert seq.output == reference(model, tok, p, params)
+
+
+def test_chunked_prefill_keeps_decode_running(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=30, ignore_eos=True)
+    engine = make(model, tok, max_batch=4, max_prefill_tokens=8)
+    first = engine.add(prompts[0], params)
+    while not first.output:
+        engine.step()
+    late = engine.add(prompts[1] * 3, params)
+    produced_during_prefill = 0
+    while not late.output:
+        before = len(first.output)
+        engine.step()
+        produced_during_prefill += len(first.output) - before
+    assert produced_during_prefill >= 10
+    run_checked(engine)
+    assert late.output == reference(model, tok, prompts[1] * 3, params)
+
+
+def test_chunked_prefill_with_prefix_cache_and_seeds(model, tok):
+    questions = ["What is 2+2?", "Name a color.", "Say hello in Spanish."]
+    prompts = [tok.encode_chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": q}])
+               for q in questions]
+    params = [SamplingParams(temperature=0.8, top_p=0.9, max_tokens=16, seed=7 + i) for i in range(3)]
+    engine = make(model, tok, max_batch=4, max_prefill_tokens=24)
+    first = engine.add(prompts[0], params[0])
+    engine.run()
+    rest = [engine.add(p, sp) for p, sp in zip(prompts[1:], params[1:])]
+    run_checked(engine)
+    assert all(s.num_cached > 0 for s in rest)
+    for seq, p, sp in zip([first] + rest, prompts, params):
+        assert seq.output == reference(model, tok, p, sp)
+
+
+def test_chunked_prefill_under_preemption(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=48, ignore_eos=True)
+    need = max(-(-(len(p) + 48) // 16) for p in prompts[:4])
+    engine = make(model, tok, max_batch=4, num_blocks=need * 2 + 2, prefix_caching=False, max_prefill_tokens=20)
+    seqs = [engine.add(p, params) for p in prompts[:4]]
+    run_checked(engine)
+    assert engine.scheduler.num_preemptions > 0
+    for seq, p in zip(seqs, prompts[:4]):
+        assert seq.output == reference(model, tok, p, params)
+
+
+def test_unchunked_mode_still_exact(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=16)
+    engine = make(model, tok, max_batch=4, max_prefill_tokens=40, chunked_prefill=False)
+    seqs = [engine.add(p, params) for p in prompts]
+    run_checked(engine)
+    for seq, p in zip(seqs, prompts):
+        assert seq.output == reference(model, tok, p, params)
+
+
+def test_abort_during_chunked_prefill_frees_blocks(model, tok, prompts):
+    engine = make(model, tok, max_batch=2, max_prefill_tokens=8, prefix_caching=False)
+    seq = engine.add(prompts[0] * 2, SamplingParams(max_tokens=8))
+    engine.step()
+    assert seq.prefill_remaining > 0 and engine.blocks.num_used > 0
+    engine.abort(seq.id)
+    assert engine.blocks.num_used == 0 and not engine.has_work()
+
+
 @GPU
 def test_cuda_graph_decode_matches_eager(model, tok, prompts):
     params = SamplingParams(temperature=0.0, max_tokens=30)
@@ -209,4 +283,18 @@ def test_cuda_graph_with_preemption(model, tok, prompts):
     run_checked(engine)
     assert engine.scheduler.num_preemptions > 0
     for seq, p in zip(seqs, prompts[:4]):
+        assert seq.output == reference(model, tok, p, params)
+
+
+@GPU
+def test_cuda_graph_chunked_prefill_matches_reference(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=20)
+    long_prompts = prompts + [prompts[1] * 3, prompts[2] * 4]
+    engine = Engine(model, tok.eos_ids, max_batch=8, max_len=256, cuda_graphs=True, max_prefill_tokens=48,
+                    max_prefill_seqs=4, prefix_caching=False)
+    assert engine.runner.prefill_graphs
+    seqs = [engine.add(p, params) for p in long_prompts]
+    run_checked(engine)
+    assert engine.prefill_steps >= sum(map(len, long_prompts)) // 48
+    for seq, p in zip(seqs, long_prompts):
         assert seq.output == reference(model, tok, p, params)

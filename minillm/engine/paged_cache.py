@@ -25,6 +25,9 @@ class PagedKVCache:
     def view(self, slot_mapping, block_tables):
         return PagedView(self, slot_mapping, self.token_index(block_tables))
 
+    def gather_view(self, slot_mapping, token_index):
+        return PagedView(self, slot_mapping, token_index)
+
 
 class PagedView:
     def __init__(self, cache, slot_mapping, token_index):

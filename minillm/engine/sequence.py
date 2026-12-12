@@ -28,6 +28,8 @@ class Sequence:
     finish_reason: str | None = None
     generator: torch.Generator | None = None
     num_cached: int = 0
+    num_computed: int = 0
+    prefill_target: int = 0
     preemptions: int = 0
     arrived: float = field(default_factory=time.perf_counter)
     first_token_at: float | None = None
@@ -70,9 +72,15 @@ class Sequence:
         self.finish_reason = reason
         self.finished_at = now or time.perf_counter()
 
+    @property
+    def prefill_remaining(self):
+        return self.prefill_target - self.num_computed
+
     def preempt(self):
         self.status = Status.WAITING
         self.num_cached = 0
+        self.num_computed = 0
+        self.prefill_target = 0
         self.preemptions += 1
 
     @property
