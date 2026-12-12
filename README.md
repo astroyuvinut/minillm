@@ -40,7 +40,7 @@ pytest
 ```
 
 ```
-35 passed
+37 passed
 ```
 
 fp16 check: both my fp16 model and HF's fp16 model are compared against HF fp32. Mean absolute logit error is 0.0147 for mine and 0.0169 for HF's, with the same max error, so the fp16 path is at least as accurate as the reference implementation.
@@ -120,12 +120,28 @@ In eager mode continuous batching doesn't beat static once all requests fit in o
 
 ## Run it
 
+Create the venv **outside** the project folder. On Windows, torch's deep `site-packages` paths can go past the 260-character path limit when the project sits in a long folder (OneDrive, Desktop), and `pip install torch` fails partway.
+
+Install the CUDA build of torch **before** `pip install -e .`, otherwise pip pulls the CPU-only build from PyPI and everything silently runs on the CPU at ~5 tok/s.
+
 ```
-python -m venv .venv
-.venv\Scripts\activate
+python -m venv %USERPROFILE%\.venvs\minillm
+%USERPROFILE%\.venvs\minillm\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cu128
 pip install -e ".[dev]"
-huggingface-cli download Qwen/Qwen2.5-0.5B-Instruct --local-dir checkpoints/qwen2.5-0.5b-instruct
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+```
+
+The last line should print a `+cu128` version and `True`. If it prints `+cpu`, reinstall torch from the CUDA index:
+
+```
+pip install --force-reinstall --no-deps torch --index-url https://download.pytorch.org/whl/cu128
+```
+
+Then download the weights and run:
+
+```
+hf download Qwen/Qwen2.5-0.5B-Instruct --local-dir checkpoints/qwen2.5-0.5b-instruct
 
 python -m minillm.generate "explain the kv cache like I'm five"
 pytest
