@@ -40,6 +40,23 @@ def rename(hf_key):
     raise KeyError(f"don't know where {hf_key} goes")
 
 
+FUSED = {
+    "attn.qkv": ("attn.q", "attn.k", "attn.v"),
+    "mlp.gate_up": ("mlp.gate", "mlp.up"),
+}
+
+
+def fuse(state, num_layers):
+    for i in range(num_layers):
+        for fused, parts in FUSED.items():
+            for kind in ("weight", "bias"):
+                keys = [f"blocks.{i}.{p}.{kind}" for p in parts]
+                if all(k in state for k in keys):
+                    state[f"blocks.{i}.{fused}.{kind}"] = torch.cat([state.pop(k) for k in keys], dim=0)
+                elif any(k in state for k in keys):
+                    raise KeyError(f"layer {i}: only some of {keys} present")
+
+
 def load_qwen2(path, device="cuda", dtype=torch.float16):
     path = Path(path)
     cfg = Qwen2Config.from_dir(path)
@@ -50,6 +67,7 @@ def load_qwen2(path, device="cuda", dtype=torch.float16):
             for key in f.keys():
                 state[rename(key)] = f.get_tensor(key).to(device=device, dtype=dtype)
 
+    fuse(state, cfg.num_hidden_layers)
     if cfg.tie_word_embeddings:
         state["lm_head.weight"] = state["embed.weight"]
 

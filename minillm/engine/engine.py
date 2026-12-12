@@ -27,11 +27,11 @@ class EngineConfig:
 def plan_num_blocks(model, cfg: EngineConfig):
     if cfg.num_blocks is not None:
         return cfg.num_blocks
-    dtype = model.embed.weight.dtype
+    dtype = model.dtype
     per_block = PagedKVCache.bytes_per_block(model.cfg, cfg.block_size, dtype)
     if cfg.kv_cache_gb is not None:
         budget = cfg.kv_cache_gb * 2**30
-    elif model.embed.weight.device.type == "cuda":
+    elif model.device.type == "cuda":
         free, _ = torch.cuda.mem_get_info()
         budget = free * cfg.gpu_memory_fraction
     else:
@@ -45,14 +45,14 @@ class Engine:
         for k, v in overrides.items():
             setattr(cfg, k, v)
         if cfg.cuda_graphs is None:
-            cfg.cuda_graphs = model.embed.weight.device.type == "cuda"
+            cfg.cuda_graphs = model.device.type == "cuda"
         self.cfg = cfg
         self.model = model
         self.eos_ids = set(eos_ids)
-        self.device = model.embed.weight.device
+        self.device = model.device
 
         num_blocks = plan_num_blocks(model, cfg)
-        self.cache = PagedKVCache(model.cfg, num_blocks, cfg.block_size, self.device, model.embed.weight.dtype)
+        self.cache = PagedKVCache(model.cfg, num_blocks, cfg.block_size, self.device, model.dtype)
         self.blocks = BlockManager(num_blocks, cfg.block_size, cfg.prefix_caching, cfg.reserve_full)
         self.scheduler = Scheduler(self.blocks, cfg.max_batch, cfg.max_prefill_tokens, cfg.max_len)
         self.runner = ModelRunner(model, self.cache, self.blocks, cfg.max_batch, cfg.max_len, cfg.cuda_graphs)

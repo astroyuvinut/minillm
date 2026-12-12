@@ -12,7 +12,7 @@ DEFAULT_CKPT = "checkpoints/qwen2.5-0.5b-instruct"
 
 
 def model_device(model):
-    return model.embed.weight.device
+    return model.device
 
 
 @torch.inference_mode()
@@ -38,7 +38,7 @@ def generate_naive(model, prompt_ids, params: SamplingParams, eos_ids=(), on_tok
 def generate_cached(model, prompt_ids, params: SamplingParams, eos_ids=(), on_token=None, cache=None):
     device = model_device(model)
     if cache is None:
-        cache = KVCache(model.cfg, 1, len(prompt_ids) + params.max_tokens, device, model.embed.weight.dtype)
+        cache = KVCache(model.cfg, 1, len(prompt_ids) + params.max_tokens, device, model.dtype)
     gen = make_generator(params, device)
     logits = model(torch.tensor([prompt_ids], device=device), cache=cache, last_only=True)[:, -1]
     out = []
@@ -64,11 +64,16 @@ def main():
     ap.add_argument("--top-k", type=int, default=0)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--naive", action="store_true")
+    ap.add_argument("--int8", choices=["w8a16", "w8a8"], default=None)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
 
     dtype = torch.float16 if args.device == "cuda" else torch.float32
     model = load_qwen2(args.ckpt, device=args.device, dtype=dtype)
+    if args.int8:
+        from minillm.quant.int8 import quantize_model
+
+        quantize_model(model, args.int8)
     tok = Tokenizer(args.ckpt)
     params = SamplingParams(args.temperature, args.top_k, args.top_p, args.max_tokens, args.seed)
 
@@ -88,7 +93,7 @@ def main():
     elif args.device == "cuda":
         from minillm.engine.engine import Engine
 
-        engine = Engine(model, tok.eos_ids, max_batch=1, max_len=len(ids) + params.max_tokens + 1)
+        engine = Engine(model, tok.eos_ids, max_batch=1, max_len=len(ids) + params.max_tokens + 16, kv_cache_gb=0.25)
 
         def run():
             seq = engine.add(ids, params, on_token=stream)

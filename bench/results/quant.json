@@ -1,0 +1,52 @@
+{
+  "device": {
+    "torch": "2.11.0+cu128",
+    "python": "3.13.5",
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_gb": 8.0,
+    "cuda": "12.8"
+  },
+  "args": {
+    "window": 512,
+    "max_eval_tokens": 65536,
+    "max_tokens": 128
+  },
+  "results": {
+    "fp16": {
+      "perplexity": 8.397076924432605,
+      "kl_vs_fp16": 0.0,
+      "top1_agreement": 1.0,
+      "tokens": 52457,
+      "weight_mb": 942.292724609375,
+      "decode_tok_s_b1": 163.38419730187545,
+      "decode_tok_s_b32": 3864.1739097105556
+    },
+    "int8 w8a16, layers only": {
+      "perplexity": 8.410097040240375,
+      "kl_vs_fp16": 0.0032235204799663806,
+      "top1_agreement": 0.9750271651066588,
+      "tokens": 52457,
+      "weight_mb": 602.202880859375,
+      "decode_tok_s_b1": 216.19335522943106,
+      "decode_tok_s_b32": 5381.094046292987
+    },
+    "int8 w8a16": {
+      "perplexity": 8.414829347124952,
+      "kl_vs_fp16": 0.003770821781766754,
+      "top1_agreement": 0.9715767199801743,
+      "tokens": 52457,
+      "weight_mb": 472.954345703125,
+      "decode_tok_s_b1": 237.82105377736528,
+      "decode_tok_s_b32": 5448.12200069926
+    },
+    "int8 w8a8": {
+      "perplexity": 8.657733260897704,
+      "kl_vs_fp16": 0.03680153119590645,
+      "top1_agreement": 0.9128047734334789,
+      "tokens": 52457,
+      "weight_mb": 472.954345703125,
+      "decode_tok_s_b1": 127.36356426934569,
+      "decode_tok_s_b32": 3902.642410955257
+    }
+  }
+}

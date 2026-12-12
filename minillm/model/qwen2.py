@@ -54,16 +54,17 @@ class Attention(nn.Module):
         self.n_kv_heads = cfg.num_key_value_heads
         self.head_dim = cfg.head_dim
         d = cfg.hidden_size
-        self.q = nn.Linear(d, self.n_heads * self.head_dim, bias=True)
-        self.k = nn.Linear(d, self.n_kv_heads * self.head_dim, bias=True)
-        self.v = nn.Linear(d, self.n_kv_heads * self.head_dim, bias=True)
-        self.o = nn.Linear(self.n_heads * self.head_dim, d, bias=False)
+        self.q_size = self.n_heads * self.head_dim
+        self.kv_size = self.n_kv_heads * self.head_dim
+        self.qkv = nn.Linear(d, self.q_size + 2 * self.kv_size, bias=True)
+        self.o = nn.Linear(self.q_size, d, bias=False)
 
     def forward(self, x, cos, sin, cache=None, mask=None):
         b, t, _ = x.shape
-        q = self.q(x).view(b, t, self.n_heads, self.head_dim).transpose(1, 2)
-        k = self.k(x).view(b, t, self.n_kv_heads, self.head_dim).transpose(1, 2)
-        v = self.v(x).view(b, t, self.n_kv_heads, self.head_dim).transpose(1, 2)
+        q, k, v = self.qkv(x).split([self.q_size, self.kv_size, self.kv_size], dim=-1)
+        q = q.reshape(b, t, self.n_heads, self.head_dim).transpose(1, 2)
+        k = k.reshape(b, t, self.n_kv_heads, self.head_dim).transpose(1, 2)
+        v = v.reshape(b, t, self.n_kv_heads, self.head_dim).transpose(1, 2)
         q, k = apply_rope(q, k, cos, sin)
 
         if cache is not None:
@@ -92,12 +93,12 @@ def grouped_attention(q, k, v, mask=None):
 class MLP(nn.Module):
     def __init__(self, cfg: Qwen2Config):
         super().__init__()
-        self.gate = nn.Linear(cfg.hidden_size, cfg.intermediate_size, bias=False)
-        self.up = nn.Linear(cfg.hidden_size, cfg.intermediate_size, bias=False)
+        self.gate_up = nn.Linear(cfg.hidden_size, 2 * cfg.intermediate_size, bias=False)
         self.down = nn.Linear(cfg.intermediate_size, cfg.hidden_size, bias=False)
 
     def forward(self, x):
-        return self.down(F.silu(self.gate(x)) * self.up(x))
+        gate, up = self.gate_up(x).chunk(2, dim=-1)
+        return self.down(F.silu(gate) * up)
 
 
 class Block(nn.Module):
@@ -124,6 +125,14 @@ class Qwen2(nn.Module):
         self.rotary = Rotary(cfg.head_dim, cfg.rope_theta)
         if cfg.tie_word_embeddings:
             self.lm_head.weight = self.embed.weight
+
+    @property
+    def device(self):
+        return self.norm.weight.device
+
+    @property
+    def dtype(self):
+        return self.norm.weight.dtype
 
     def forward(self, input_ids, positions=None, cache=None, mask=None, last_only=False, select=None):
         b, t = input_ids.shape

@@ -25,10 +25,10 @@ def prefill_mask(valid):
 
 @torch.inference_mode()
 def generate_static(model, prompts, params: SamplingParams, eos_ids=(), pad_id=0):
-    device = model.embed.weight.device
+    device = model.device
     ids, valid, positions = left_pad(prompts, pad_id, device)
     b, t = ids.shape
-    cache = KVCache(model.cfg, b, t + params.max_tokens, device, model.embed.weight.dtype)
+    cache = KVCache(model.cfg, b, t + params.max_tokens, device, model.dtype)
     gen = make_generator(params, device)
 
     logits = model(ids, positions=positions, cache=cache, mask=prefill_mask(valid), last_only=True)[:, -1]

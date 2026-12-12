@@ -26,7 +26,7 @@ class ModelRunner:
         self.cache = cache
         self.blocks = blocks
         self.bs = cache.block_size
-        self.device = model.embed.weight.device
+        self.device = model.device
         self.max_blocks = blocks.blocks_for(max_len)
         self.batch_sizes = batch_buckets(max_batch)
         self.context_sizes = context_buckets(self.max_blocks)
