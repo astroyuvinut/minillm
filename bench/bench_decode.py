@@ -42,13 +42,13 @@ def step_latency(model, lengths, device, dtype):
         row = {"context": n, "naive_ms": naive * 1e3, "cached_ms": cached * 1e3}
 
         if device == "cuda":
-            engine = Engine(model, max_batch=1, max_len=n + 1, cuda_graphs=True)
-            seq = engine.add(ids[0].tolist(), SamplingParams(max_tokens=1))
-            seq.slot = engine.cache.allocate()
-            engine.runner.prefill(seq)
-            seq.output = [int(ids[0, -1])]
-            row["cuda_graph_ms"] = timed(lambda: engine.runner.decode([seq]), warmup=3, iters=50) * 1e3
+            engine = Engine(model, max_batch=1, max_len=n + 16, cuda_graphs=True, kv_cache_gb=0.25)
+            seq = engine.add(ids[0].tolist(), SamplingParams(max_tokens=8, ignore_eos=True))
+            engine.step()
+            engine.blocks.append(seq)
+            row["cuda_graph_ms"] = timed(lambda: engine.runner.decode([seq]), warmup=10, iters=50) * 1e3
             del engine
+            torch.cuda.empty_cache()
 
         rows.append(row)
         print("  ".join(f"{k} {v:8.2f}" for k, v in row.items()))
@@ -72,7 +72,8 @@ def end_to_end(model, tok, device, max_tokens):
         out[name] = {"tokens": len(toks), "seconds": secs, "tok_per_s": len(toks) / secs, "peak_mem_mb": peak}
         print(f"{name:>6}: {len(toks)} tokens, {len(toks) / secs:.1f} tok/s, peak {peak and round(peak)} MB")
     if device == "cuda":
-        engine = Engine(model, tok.eos_ids, max_batch=1, max_len=len(ids) + max_tokens + 1, cuda_graphs=True)
+        engine = Engine(model, tok.eos_ids, max_batch=1, max_len=len(ids) + max_tokens + 16, cuda_graphs=True,
+                        kv_cache_gb=0.25)
         engine.generate([ids], SamplingParams(max_tokens=8))
         torch.cuda.reset_peak_memory_stats()
         sync()
