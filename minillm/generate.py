@@ -83,9 +83,22 @@ def main():
         print(text[len(printed):], end="", flush=True)
         printed = text
 
-    fn = generate_naive if args.naive else generate_cached
+    if args.naive:
+        run = lambda: generate_naive(model, ids, params, tok.eos_ids, on_token=stream)
+    elif args.device == "cuda":
+        from minillm.engine.engine import Engine
+
+        engine = Engine(model, tok.eos_ids, max_batch=1, max_len=len(ids) + params.max_tokens + 1)
+
+        def run():
+            seq = engine.add(ids, params, on_token=stream)
+            engine.run()
+            return seq.output
+    else:
+        run = lambda: generate_cached(model, ids, params, tok.eos_ids, on_token=stream)
+
     start = time.perf_counter()
-    out = fn(model, ids, params, tok.eos_ids, on_token=stream)
+    out = run()
     elapsed = time.perf_counter() - start
     print(f"\n\n[{len(out)} tokens in {elapsed:.2f}s, {len(out) / elapsed:.1f} tok/s, prompt {len(ids)} tokens]")
 

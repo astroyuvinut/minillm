@@ -1,0 +1,50 @@
+{
+  "device": {
+    "torch": "2.11.0+cu128",
+    "python": "3.13.5",
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_gb": 8.0,
+    "cuda": "12.8"
+  },
+  "dtype": "torch.float16",
+  "requests": 256,
+  "output_len_range": [
+    16,
+    256
+  ],
+  "prompt_tokens_mean": 41.4921875,
+  "rows": [
+    {
+      "concurrency": 8,
+      "static_tok_s": 79.56425731760037,
+      "static_utilization": 0.5789142273655548,
+      "continuous_tok_s": 733.783268430381,
+      "continuous_utilization": 0.9783996778647032,
+      "engine_steps": 4346
+    },
+    {
+      "concurrency": 16,
+      "static_tok_s": 177.6550891626416,
+      "static_utilization": 0.5525110446985447,
+      "continuous_tok_s": 1246.0878201610994,
+      "continuous_utilization": 0.9521103896103896,
+      "engine_steps": 2233
+    },
+    {
+      "concurrency": 32,
+      "static_tok_s": 316.73403564626744,
+      "static_utilization": 0.5355321158690176,
+      "continuous_tok_s": 1566.475852896919,
+      "continuous_utilization": 0.9093509409751924,
+      "engine_steps": 1169
+    },
+    {
+      "concurrency": 64,
+      "static_tok_s": 702.9261822824822,
+      "static_utilization": 0.5272972470238095,
+      "continuous_tok_s": 1418.397439974689,
+      "continuous_utilization": 0.8304931640625,
+      "engine_steps": 640
+    }
+  ]
+}

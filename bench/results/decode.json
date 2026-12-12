@@ -1,0 +1,75 @@
+{
+  "device": {
+    "torch": "2.11.0+cu128",
+    "python": "3.13.5",
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_gb": 8.0,
+    "cuda": "12.8"
+  },
+  "dtype": "torch.float16",
+  "step_latency": [
+    {
+      "context": 64,
+      "naive_ms": 50.481300000683405,
+      "cached_ms": 41.024250002010376,
+      "cuda_graph_ms": 5.64719999965746
+    },
+    {
+      "context": 128,
+      "naive_ms": 49.368500000127824,
+      "cached_ms": 40.90580000047339,
+      "cuda_graph_ms": 5.327700002453639
+    },
+    {
+      "context": 256,
+      "naive_ms": 49.71379999915371,
+      "cached_ms": 41.00225000183855,
+      "cuda_graph_ms": 5.515549999472569
+    },
+    {
+      "context": 512,
+      "naive_ms": 49.14039999857778,
+      "cached_ms": 41.241399998398265,
+      "cuda_graph_ms": 6.666350000159582
+    },
+    {
+      "context": 1024,
+      "naive_ms": 47.77710000053048,
+      "cached_ms": 41.568200000256184,
+      "cuda_graph_ms": 7.241049999720417
+    },
+    {
+      "context": 2048,
+      "naive_ms": 105.16160000042873,
+      "cached_ms": 42.60795000118378,
+      "cuda_graph_ms": 7.985700000062934
+    },
+    {
+      "context": 4096,
+      "naive_ms": 305.0030999984301,
+      "cached_ms": 40.839200000846176,
+      "cuda_graph_ms": 11.046300000089104
+    }
+  ],
+  "end_to_end": {
+    "naive": {
+      "tokens": 256,
+      "seconds": 13.000033000000258,
+      "tok_per_s": 19.692257704268513,
+      "peak_mem_mb": 1044.31884765625
+    },
+    "cached": {
+      "tokens": 256,
+      "seconds": 10.602065200000652,
+      "tok_per_s": 24.146238979928576,
+      "peak_mem_mb": 1037.26904296875
+    },
+    "cuda_graph": {
+      "tokens": 256,
+      "seconds": 1.5440870999991603,
+      "tok_per_s": 165.79375606475776,
+      "peak_mem_mb": 1046.736328125
+    },
+    "prompt_tokens": 44
+  }
+}
