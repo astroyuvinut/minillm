@@ -181,8 +181,8 @@ export default function Console() {
               <div className="offline" role="status">
                 <strong>The engine isn’t reachable at {endpoint}.</strong>
                 <p>
-                  The hosted engine sleeps when idle and takes a minute or two to wake. To use your own, start it with{" "}
-                  <code>python -m minillm.server.app --cors-origins {origin}</code> and point the endpoint above at it.
+                  Start it locally with <code>python -m minillm.server.app --cors-origins {origin}</code>, or point the
+                  endpoint above at a running instance.
                 </p>
               </div>
             )}

@@ -16,10 +16,10 @@ WORKDIR /home/user/app
 
 RUN hf download Qwen/Qwen2.5-0.5B-Instruct --local-dir checkpoints/qwen2.5-0.5b-instruct
 
-EXPOSE 7860
+EXPOSE 8000
 
 CMD ["minillm-serve", \
      "--ckpt", "checkpoints/qwen2.5-0.5b-instruct", \
-     "--host", "0.0.0.0", "--port", "7860", \
+     "--host", "0.0.0.0", "--port", "8000", \
      "--max-batch", "8", "--max-len", "2048", "--kv-cache-gb", "1", "--max-waiting", "32", \
      "--cors-origins", "https://astroyuvinut.github.io"]

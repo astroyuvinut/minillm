@@ -59,7 +59,7 @@ minillm/
     metrics.py          Prometheus counters and histograms
   generate.py           CLI + single-request naive and cached generation
 web/                    standalone website and live console (React + Vite), deployed to GitHub Pages
-deploy/hf-space/        Dockerfile for the CPU deployment on Hugging Face Spaces
+deploy/Dockerfile       CPU image of the API server (fp32, no GPU required)
 tests/                  correctness vs HF, engine invariants, kernels, server (GPU and CPU)
 bench/                  every number in this README; run_all.py reproduces them
 notes/NOTES.md          decisions, bugs, and the things that didn't work
@@ -277,7 +277,7 @@ Chunking cuts the TTFT tail and adds 14% throughput here. The inter-token tail o
 
 A standalone site in [`web/`](web) (React, TypeScript, Vite) that tells the story of the engine and includes a live console. Every figure on the page is imported from `bench/results` at build time, so the site cannot drift from the measurements. GitHub Actions builds and deploys it to GitHub Pages.
 
-The console streams from any running minillm server and shows its live state: time to first token, decode speed, KV blocks in use, prefix-cache hits. By default it connects to a CPU deployment on a free Hugging Face Space ([`deploy/hf-space`](deploy/hf-space), `https://astroyuvinut-minillm.hf.space`), which runs at a few tokens per second because it has no GPU. To use it against your own GPU:
+The console streams from any running minillm server and shows its live state: time to first token, decode speed, KV blocks in use, prefix-cache hits. To use it against your own GPU:
 
 ```
 python -m minillm.server.app --cors-origins https://astroyuvinut.github.io
