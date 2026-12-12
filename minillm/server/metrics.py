@@ -49,6 +49,16 @@ class Metrics:
         with self.lock:
             self.rejected += 1
 
+    def snapshot(self):
+        with self.lock:
+            return {
+                "requests_finished": sum(self.finished.values()),
+                "requests_rejected": self.rejected,
+                "prompt_tokens": self.prompt_tokens,
+                "generation_tokens": self.generation_tokens,
+                "ttft_ms_mean": 1e3 * self.ttft.sum / self.ttft.total if self.ttft.total else None,
+            }
+
     def render(self, engine_stats, running, waiting):
         with self.lock:
             lines = ["# HELP minillm_requests_finished_total Finished requests by reason",

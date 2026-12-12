@@ -108,6 +108,20 @@ class AsyncEngine:
             self._aborts.put(stream)
             self._wake.set()
 
+    def snapshot(self):
+        stats = self.engine.stats()
+        return {
+            **self.metrics.snapshot(),
+            "running": self.num_running,
+            "waiting": self.num_waiting,
+            "kv_blocks": stats["kv_blocks"],
+            "kv_blocks_used": stats["kv_blocks_used"],
+            "kv_block_size": self.engine.cfg.block_size,
+            "prefix_hit_rate": stats["prefix_hit_rate"],
+            "preemptions": stats["preemptions"],
+            "engine_steps": stats["steps"],
+        }
+
     def render_metrics(self):
         return self.metrics.render(self.engine.stats(), self.num_running, self.num_waiting)
 

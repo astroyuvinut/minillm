@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from minillm.engine.sampler import SamplingParams
@@ -153,8 +154,10 @@ class Server:
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-def create_app(engine: AsyncEngine, tokenizer, model_name="qwen2.5-0.5b-instruct"):
+def create_app(engine: AsyncEngine, tokenizer, model_name="qwen2.5-0.5b-instruct", info=None, cors_origins=()):
     server = Server(engine, tokenizer, model_name)
+    info = {"model": model_name, "max_len": engine.max_len, **(info or {})}
+    started = time.time()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -164,6 +167,9 @@ def create_app(engine: AsyncEngine, tokenizer, model_name="qwen2.5-0.5b-instruct
 
     app = FastAPI(title="minillm", lifespan=lifespan)
     app.state.server = server
+    if cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=list(cors_origins), allow_methods=["GET", "POST"],
+                           allow_headers=["Content-Type", "Authorization"])
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -178,6 +184,10 @@ def create_app(engine: AsyncEngine, tokenizer, model_name="qwen2.5-0.5b-instruct
     @app.get("/v1/models")
     async def models():
         return {"object": "list", "data": [{"id": model_name, "object": "model", "created": 0, "owned_by": "minillm"}]}
+
+    @app.get("/v1/stats")
+    async def stats():
+        return {**info, "uptime_s": round(time.time() - started, 1), **engine.snapshot()}
 
     @app.get("/metrics")
     async def metrics():
@@ -227,6 +237,7 @@ def main():
     ap.add_argument("--no-prefix-caching", action="store_true")
     ap.add_argument("--max-prefill-tokens", type=int, default=1024)
     ap.add_argument("--no-chunked-prefill", action="store_true")
+    ap.add_argument("--cors-origins", default="", help="comma-separated origins allowed to call the API from a browser")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -243,7 +254,10 @@ def main():
     engine.generate([tok.encode_chat("warm up")], SamplingParams(max_tokens=4))
     log.info("engine ready: %s", engine.stats())
 
-    app = create_app(AsyncEngine(engine, args.max_waiting), tok, args.model_name)
+    hardware = torch.cuda.get_device_name() if device == "cuda" else "CPU"
+    info = {"device": device, "hardware": hardware, "weights": args.int8 or ("fp16" if device == "cuda" else "fp32")}
+    origins = [o.strip() for o in args.cors_origins.split(",") if o.strip()]
+    app = create_app(AsyncEngine(engine, args.max_waiting), tok, args.model_name, info, origins)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

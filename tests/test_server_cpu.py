@@ -61,7 +61,8 @@ def server(tiny):
     engine = Engine(tiny, tok.eos_ids, max_batch=4, max_len=128, cuda_graphs=False)
     async_engine = AsyncEngine(engine, max_waiting=16)
     port = free_port()
-    srv = uvicorn.Server(uvicorn.Config(create_app(async_engine, tok, "tiny"), host="127.0.0.1", port=port,
+    srv = uvicorn.Server(uvicorn.Config(create_app(async_engine, tok, "tiny", {"device": "cpu"},
+                                                   ["https://demo.example"]), host="127.0.0.1", port=port,
                                         log_level="warning"))
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
@@ -166,3 +167,23 @@ def test_metrics(server, client):
     assert "minillm_requests_finished_total" in body and "minillm_time_to_first_token_seconds_count" in body
     with urllib.request.urlopen(server[0] + "/health") as r:
         assert json.load(r)["status"] == "ok"
+
+
+def test_stats(server, client):
+    chat(client, "stats", max_tokens=3)
+    with urllib.request.urlopen(server[0] + "/v1/stats") as r:
+        stats = json.load(r)
+    assert stats["model"] == "tiny" and stats["device"] == "cpu" and stats["max_len"] == 128
+    assert stats["requests_finished"] >= 1 and stats["generation_tokens"] >= 1
+    assert stats["kv_blocks"] > 0 and 0 <= stats["kv_blocks_used"] <= stats["kv_blocks"]
+
+
+def test_cors(server):
+    req = urllib.request.Request(server[0] + "/v1/chat/completions", method="OPTIONS", headers={
+        "Origin": "https://demo.example", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type"})
+    with urllib.request.urlopen(req) as r:
+        assert r.headers["access-control-allow-origin"] == "https://demo.example"
+    req = urllib.request.Request(server[0] + "/v1/stats", headers={"Origin": "https://evil.example"})
+    with urllib.request.urlopen(req) as r:
+        assert r.headers.get("access-control-allow-origin") is None

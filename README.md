@@ -58,6 +58,7 @@ minillm/
     detokenizer.py      incremental detokenisation and stop strings
     metrics.py          Prometheus counters and histograms
   generate.py           CLI + single-request naive and cached generation
+web/                    standalone website and live console (React + Vite), deployed to GitHub Pages
 tests/                  correctness vs HF, engine invariants, kernels, server (GPU and CPU)
 bench/                  every number in this README; run_all.py reproduces them
 notes/NOTES.md          decisions, bugs, and the things that didn't work
@@ -244,7 +245,8 @@ for chunk in stream:
 - The engine runs on its own thread; tokens are handed to the event loop in one batch per step.
 - Incremental detokenisation never emits half a UTF-8 character and never emits part of a stop string.
 - A client disconnect aborts the request and frees its KV blocks. A full admission queue returns 429.
-- `/metrics` in Prometheus format: request counts by finish reason, token counters, running/waiting, KV block usage, prefix hit rate, preemptions, TTFT and latency histograms.
+- `/metrics` in Prometheus format: request counts by finish reason, token counters, running/waiting, KV block usage, prefix hit rate, preemptions, TTFT and latency histograms. `/v1/stats` returns the same live state as JSON.
+- `--cors-origins` lets a browser app on another origin call the API.
 
 Load test over HTTP: 128 requests per level, 32-256 output tokens, fresh prompts per level, clients spread over 4 processes (`python bench/bench_server.py`):
 
@@ -267,6 +269,28 @@ Long prompts (~1,100 tokens, 96 requests) at 16 concurrent streams:
 | unchunked, 2048-token budget | 605 | 184 ms | 2148 ms | 10.4 ms | 167.5 ms |
 
 Chunking cuts the TTFT tail and adds 14% throughput here. The inter-token tail over HTTP is about 3x the offline step p99 from the table above; token timestamps taken inside the server show the same tail, so it comes from within the server process (bursts of arrivals, and the engine thread sharing the GIL with the event loop) rather than from delivery.
+
+## Website
+
+**https://astroyuvinut.github.io/minillm/**
+
+A standalone site in [`web/`](web) (React, TypeScript, Vite) that tells the story of the engine and includes a live console. Every figure on the page is imported from `bench/results` at build time, so the site cannot drift from the measurements. GitHub Actions builds and deploys it to GitHub Pages.
+
+The console streams from any running minillm server and shows its live state: time to first token, decode speed, KV blocks in use, prefix-cache hits. To use it against your own GPU:
+
+```
+python -m minillm.server.app --cors-origins https://astroyuvinut.github.io
+```
+
+then open the site (or `https://astroyuvinut.github.io/minillm/?api=http://127.0.0.1:8000`). To work on the site locally:
+
+```
+cd web
+npm install
+npm run dev
+```
+
+Motion uses [Lenis](https://github.com/darkroomengineering/lenis), [GSAP](https://gsap.com), [Vanta](https://github.com/tengbao/vanta) and components from [React Bits](https://github.com/DavidHDev/react-bits); everything respects `prefers-reduced-motion`, and the WebGL background loads lazily and pauses off screen. Licenses are listed in [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md).
 
 ## Run it
 
