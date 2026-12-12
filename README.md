@@ -59,7 +59,7 @@ minillm/
     metrics.py          Prometheus counters and histograms
   generate.py           CLI + single-request naive and cached generation
 web/                    standalone website and live console (React + Vite), deployed to GitHub Pages
-deploy/Dockerfile       CPU image of the API server (fp32, no GPU required)
+deploy/                 CPU Docker image of the API, and demo.ps1 to share a local GPU through a tunnel
 tests/                  correctness vs HF, engine invariants, kernels, server (GPU and CPU)
 bench/                  every number in this README; run_all.py reproduces them
 notes/NOTES.md          decisions, bugs, and the things that didn't work
@@ -283,7 +283,15 @@ The console streams from any running minillm server and shows its live state: ti
 python -m minillm.server.app --cors-origins https://astroyuvinut.github.io
 ```
 
-then open the site (or `https://astroyuvinut.github.io/minillm/?api=http://127.0.0.1:8000`). To work on the site locally:
+then open the site (or `https://astroyuvinut.github.io/minillm/?api=http://127.0.0.1:8000`).
+
+To share a live demo from a local GPU, [`deploy/demo.ps1`](deploy/demo.ps1) starts the server with INT8 weights, opens a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) (free, no account) and prints a link to the site with the tunnel as its endpoint. It needs `cloudflared` (`winget install --id Cloudflare.cloudflared`); the address changes on every run, and Ctrl+C stops both processes.
+
+```
+.\deploy\demo.ps1 -Python <path to the venv's python.exe>
+```
+
+To work on the site locally:
 
 ```
 cd web
