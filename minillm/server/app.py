@@ -177,6 +177,11 @@ def create_app(engine: AsyncEngine, tokenizer, model_name="qwen2.5-0.5b-instruct
         where = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
         return error(400, f"{where}: {first.get('msg', 'invalid request')}" if where else "invalid request")
 
+    @app.get("/")
+    async def root():
+        return {"name": "minillm", "model": model_name,
+                "endpoints": ["/v1/chat/completions", "/v1/completions", "/v1/models", "/v1/stats", "/metrics", "/health"]}
+
     @app.get("/health")
     async def health():
         return {"status": "ok"}

@@ -1194,6 +1194,13 @@ button {
   font-size: var(--fs-ui);
 }
 
+.host-note {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
 .offline strong {
   color: var(--text);
   font-weight: 560;

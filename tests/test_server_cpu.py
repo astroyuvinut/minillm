@@ -178,6 +178,12 @@ def test_stats(server, client):
     assert stats["kv_blocks"] > 0 and 0 <= stats["kv_blocks_used"] <= stats["kv_blocks"]
 
 
+def test_root(server):
+    with urllib.request.urlopen(server[0] + "/") as r:
+        root = json.load(r)
+    assert root["model"] == "tiny" and "/v1/chat/completions" in root["endpoints"]
+
+
 def test_cors(server):
     req = urllib.request.Request(server[0] + "/v1/chat/completions", method="OPTIONS", headers={
         "Origin": "https://demo.example", "Access-Control-Request-Method": "POST",

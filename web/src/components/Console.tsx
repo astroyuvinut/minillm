@@ -10,7 +10,7 @@ import {
   type Stats,
   type StreamResult,
 } from "../lib/api";
-import { fmt } from "../lib/data";
+import { device, fmt } from "../lib/data";
 import { gsap, useGSAP } from "../lib/motion";
 
 type Turn = Message & { meta?: StreamResult; error?: string };
@@ -77,6 +77,15 @@ export default function Console() {
   const [maxTokens, setMaxTokens] = useState(256);
   const [temperature, setTemperature] = useState(0.7);
   const { stats, status } = useStats(endpoint, busy);
+  const onCpu = status === "online" && stats?.device === "cpu";
+  const sizedForCpu = useRef(false);
+
+  useEffect(() => {
+    if (onCpu && !sizedForCpu.current) {
+      sizedForCpu.current = true;
+      setMaxTokens((n) => Math.min(n, 128));
+    }
+  }, [onCpu]);
   const last = [...turns].reverse().find((t) => t.meta)?.meta;
 
   useGSAP(
@@ -172,9 +181,16 @@ export default function Console() {
               <div className="offline" role="status">
                 <strong>The engine isn’t reachable at {endpoint}.</strong>
                 <p>
-                  Start it locally with <code>python -m minillm.server.app --cors-origins {origin}</code>, or point the
-                  endpoint above at a running instance.
+                  The hosted engine sleeps when idle and takes a minute or two to wake. To use your own, start it with{" "}
+                  <code>python -m minillm.server.app --cors-origins {origin}</code> and point the endpoint above at it.
                 </p>
+              </div>
+            )}
+
+            {onCpu && (
+              <div className="host-note" role="note">
+                Connected to a free 2-vCPU host: fp32 weights, no CUDA graphs or Triton kernels, so expect a few
+                tokens per second. The benchmarks above were measured on an {device.gpu}.
               </div>
             )}
 
