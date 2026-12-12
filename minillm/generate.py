@@ -1,0 +1,94 @@
+import argparse
+import time
+
+import torch
+
+from minillm.engine.kv_cache import KVCache
+from minillm.engine.sampler import SamplingParams, make_generator, sample
+from minillm.model.loader import load_qwen2
+from minillm.tokenizer import Tokenizer
+
+DEFAULT_CKPT = "checkpoints/qwen2.5-0.5b-instruct"
+
+
+def model_device(model):
+    return model.embed.weight.device
+
+
+@torch.inference_mode()
+def generate_naive(model, prompt_ids, params: SamplingParams, eos_ids=(), on_token=None):
+    device = model_device(model)
+    tokens = torch.tensor([prompt_ids], device=device)
+    gen = make_generator(params, device)
+    out = []
+    for _ in range(params.max_tokens):
+        logits = model(tokens, last_only=True)[:, -1]
+        nxt = sample(logits, params, gen)
+        tok = nxt.item()
+        out.append(tok)
+        if on_token:
+            on_token(tok)
+        if tok in eos_ids:
+            break
+        tokens = torch.cat([tokens, nxt[:, None]], dim=1)
+    return out
+
+
+@torch.inference_mode()
+def generate_cached(model, prompt_ids, params: SamplingParams, eos_ids=(), on_token=None, cache=None):
+    device = model_device(model)
+    if cache is None:
+        cache = KVCache(model.cfg, 1, len(prompt_ids) + params.max_tokens, device, model.embed.weight.dtype)
+    gen = make_generator(params, device)
+    logits = model(torch.tensor([prompt_ids], device=device), cache=cache, last_only=True)[:, -1]
+    out = []
+    for i in range(params.max_tokens):
+        nxt = sample(logits, params, gen)
+        tok = nxt.item()
+        out.append(tok)
+        if on_token:
+            on_token(tok)
+        if tok in eos_ids or i == params.max_tokens - 1:
+            break
+        logits = model(nxt[:, None], cache=cache)[:, -1]
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("prompt")
+    ap.add_argument("--ckpt", default=DEFAULT_CKPT)
+    ap.add_argument("--max-tokens", type=int, default=256)
+    ap.add_argument("--temperature", type=float, default=0.7)
+    ap.add_argument("--top-p", type=float, default=0.9)
+    ap.add_argument("--top-k", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--naive", action="store_true")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    args = ap.parse_args()
+
+    dtype = torch.float16 if args.device == "cuda" else torch.float32
+    model = load_qwen2(args.ckpt, device=args.device, dtype=dtype)
+    tok = Tokenizer(args.ckpt)
+    params = SamplingParams(args.temperature, args.top_k, args.top_p, args.max_tokens, args.seed)
+
+    ids = tok.encode_chat(args.prompt)
+    produced = []
+    printed = ""
+
+    def stream(t):
+        nonlocal printed
+        produced.append(t)
+        text = tok.decode(produced)
+        print(text[len(printed):], end="", flush=True)
+        printed = text
+
+    fn = generate_naive if args.naive else generate_cached
+    start = time.perf_counter()
+    out = fn(model, ids, params, tok.eos_ids, on_token=stream)
+    elapsed = time.perf_counter() - start
+    print(f"\n\n[{len(out)} tokens in {elapsed:.2f}s, {len(out) / elapsed:.1f} tok/s, prompt {len(ids)} tokens]")
+
+
+if __name__ == "__main__":
+    main()
