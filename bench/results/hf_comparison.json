@@ -1,0 +1,33 @@
+{
+  "device": {
+    "torch": "2.11.0+cu128",
+    "python": "3.13.5",
+    "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_gb": 8.0,
+    "cuda": "12.8"
+  },
+  "args": {
+    "tokens": 256,
+    "requests": 128,
+    "batch": 32,
+    "seed": 0,
+    "skip_compile": false
+  },
+  "results": {
+    "hf_eager": {
+      "single_tok_s": 10.565889346158217,
+      "batched_tok_s": 263.39700582263896
+    },
+    "hf_static_compiled": {
+      "single_tok_s": 134.7552468352213
+    },
+    "minillm_fp16": {
+      "single_tok_s": 157.93880969275207,
+      "batched_tok_s": 3329.315830243899
+    },
+    "minillm_int8": {
+      "single_tok_s": 266.03394925873204,
+      "batched_tok_s": 4775.196575122303
+    }
+  }
+}

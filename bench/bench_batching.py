@@ -58,7 +58,7 @@ def run_static(model, tok, reqs, c):
 
 
 def run_continuous(model, tok, reqs, c, max_len, cuda_graphs=True):
-    engine = Engine(model, tok.eos_ids, max_batch=c, max_len=max_len, cuda_graphs=cuda_graphs)
+    engine = Engine(model, tok.eos_ids, max_batch=c, max_len=max_len, cuda_graphs=cuda_graphs, kv_cache_gb=1.5)
     seqs = [engine.add(p, SamplingParams(max_tokens=n, ignore_eos=True)) for p, n in reqs]
     sync()
     start = time.perf_counter()
@@ -66,7 +66,10 @@ def run_continuous(model, tok, reqs, c, max_len, cuda_graphs=True):
     sync()
     secs = time.perf_counter() - start
     produced = sum(len(s.output) for s in seqs)
-    return produced / secs, engine.steps, produced / (engine.steps * c)
+    steps = engine.steps
+    del engine
+    torch.cuda.empty_cache()
+    return produced / secs, steps, produced / (steps * c)
 
 
 def plot(rows, path):

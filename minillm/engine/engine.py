@@ -24,6 +24,7 @@ class EngineConfig:
     prefix_caching: bool = True
     reserve_full: bool = False
     cuda_graphs: bool | None = None
+    fused_attention: bool | None = None
 
 
 def plan_num_blocks(model, cfg: EngineConfig):
@@ -62,7 +63,7 @@ class Engine:
                                    max_prefill_keys=max_keys)
         self.runner = ModelRunner(model, self.cache, self.blocks, cfg.max_batch, cfg.max_len, cfg.cuda_graphs,
                                   max_prefill_tokens=cfg.max_prefill_tokens, max_prefill_seqs=cfg.max_prefill_seqs,
-                                  max_prefill_keys=max_keys)
+                                  max_prefill_keys=max_keys, fused_attention=cfg.fused_attention)
 
         self.steps = 0
         self.prefill_steps = 0

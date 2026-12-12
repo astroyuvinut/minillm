@@ -1,5 +1,10 @@
 import torch
 
+try:
+    from minillm.kernels.paged_attention import paged_decode_attention
+except ImportError:
+    paged_decode_attention = None
+
 
 class PagedKVCache:
     def __init__(self, cfg, num_blocks, block_size, device, dtype):
@@ -28,17 +33,32 @@ class PagedKVCache:
     def gather_view(self, slot_mapping, token_index):
         return PagedView(self, slot_mapping, token_index)
 
+    def decode_view(self, slot_mapping, block_tables, context_lens):
+        return PagedView(self, slot_mapping, None, block_tables, context_lens)
+
 
 class PagedView:
-    def __init__(self, cache, slot_mapping, token_index):
+    def __init__(self, cache, slot_mapping, token_index, block_tables=None, context_lens=None):
         self.cache = cache
         self.slot_mapping = slot_mapping
         self.token_index = token_index
+        self.block_tables = block_tables
+        self.context_lens = context_lens
+        self.fused = context_lens is not None
 
-    def update(self, layer, k, v):
+    def write(self, layer, k, v):
         b, h, t, d = k.shape
         self.cache.k[layer].index_copy_(0, self.slot_mapping, k.transpose(1, 2).reshape(b * t, h, d))
         self.cache.v[layer].index_copy_(0, self.slot_mapping, v.transpose(1, 2).reshape(b * t, h, d))
+
+    def attend(self, layer, q, k, v):
+        self.write(layer, k, v)
+        out = paged_decode_attention(q[:, :, 0], self.cache.k[layer], self.cache.v[layer], self.block_tables,
+                                     self.context_lens, self.cache.block_size)
+        return out[:, :, None]
+
+    def update(self, layer, k, v):
+        self.write(layer, k, v)
         keys = self.cache.k[layer][self.token_index].transpose(1, 2)
         values = self.cache.v[layer][self.token_index].transpose(1, 2)
         return keys, values

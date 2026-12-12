@@ -67,13 +67,15 @@ class Attention(nn.Module):
         v = v.reshape(b, t, self.n_kv_heads, self.head_dim).transpose(1, 2)
         q, k = apply_rope(q, k, cos, sin)
 
-        if cache is not None:
-            k, v = cache.update(self.layer_idx, k, v)
-
-        kv_len = k.shape[2]
-        if mask is None and t > 1:
-            mask = torch.ones(t, kv_len, dtype=torch.bool, device=x.device).tril(kv_len - t)
-        out = grouped_attention(q, k, v, mask)
+        if cache is not None and getattr(cache, "fused", False):
+            out = cache.attend(self.layer_idx, q, k, v)
+        else:
+            if cache is not None:
+                k, v = cache.update(self.layer_idx, k, v)
+            kv_len = k.shape[2]
+            if mask is None and t > 1:
+                mask = torch.ones(t, kv_len, dtype=torch.bool, device=x.device).tril(kv_len - t)
+            out = grouped_attention(q, k, v, mask)
         return self.o(out.transpose(1, 2).reshape(b, t, -1))
 
 

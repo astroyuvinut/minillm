@@ -4,6 +4,7 @@ import numpy as np
 import torch
 
 from minillm.engine.block_manager import NULL_BLOCK
+from minillm.engine.paged_cache import paged_decode_attention
 from minillm.engine.sampler import sample_rows
 
 
@@ -38,7 +39,7 @@ def key_buckets(largest, smallest=64):
 
 class ModelRunner:
     def __init__(self, model, cache, blocks, max_batch, max_len, cuda_graphs=False, max_prefill_tokens=512,
-                 max_prefill_seqs=16, max_prefill_keys=None):
+                 max_prefill_seqs=16, max_prefill_keys=None, fused_attention=None):
         self.model = model
         self.cache = cache
         self.blocks = blocks
@@ -48,6 +49,8 @@ class ModelRunner:
         self.batch_sizes = batch_buckets(max_batch)
         self.context_sizes = context_buckets(self.max_blocks)
         self.max_prefill_seqs = max_prefill_seqs
+        available = paged_decode_attention is not None and self.device.type == "cuda"
+        self.fused_attention = available if fused_attention is None else fused_attention and available
         self.chunk_sizes = chunk_buckets(max_prefill_tokens)
         self.key_sizes = key_buckets(max_prefill_keys or 2 * max_len)
         self.graphs = {}
@@ -123,6 +126,9 @@ class ModelRunner:
         positions = packed[:, 1:2]
         slots = packed[:, 2]
         tables = packed[:, 3:]
+        if self.fused_attention:
+            view = self.cache.decode_view(slots, tables, positions[:, 0] + 1)
+            return self.model(tokens, positions=positions, cache=view)[:, -1]
         width = n_blk * self.bs
         mask = torch.arange(width, device=packed.device)[None, :] <= positions
         view = self.cache.view(slots, tables)

@@ -1,4 +1,5 @@
 import argparse
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -20,7 +21,7 @@ PROMPT = "Write a detailed explanation of how a CPU cache hierarchy works, with 
 
 
 @torch.inference_mode()
-def step_latency(model, lengths, device, dtype):
+def step_latency(model, lengths, device, dtype, rounds):
     rows = []
     vocab = model.cfg.vocab_size
     spin = torch.randint(0, vocab, (1, 512), device=device)
@@ -29,29 +30,33 @@ def step_latency(model, lengths, device, dtype):
     sync()
     for n in lengths:
         ids = torch.randint(0, vocab, (1, n), device=device)
-        naive = timed(lambda: model(ids, last_only=True), warmup=5, iters=15)
-
         cache = KVCache(model.cfg, 1, n + 1, device, dtype)
+        model(ids, cache=cache)
 
         def one_step():
             cache.length = n
             model(ids[:, -1:], cache=cache)
 
-        model(ids, cache=cache)
-        cached = timed(one_step, warmup=10, iters=40)
-        row = {"context": n, "naive_ms": naive * 1e3, "cached_ms": cached * 1e3}
-
+        methods = {"naive_ms": (lambda: model(ids, last_only=True), 8), "cached_ms": (one_step, 30)}
+        engine = None
         if device == "cuda":
             engine = Engine(model, max_batch=1, max_len=n + 16, cuda_graphs=True, kv_cache_gb=0.25)
             seq = engine.add(ids[0].tolist(), SamplingParams(max_tokens=8, ignore_eos=True))
             engine.step()
             engine.blocks.append(seq)
-            row["cuda_graph_ms"] = timed(lambda: engine.runner.decode([seq]), warmup=10, iters=50) * 1e3
-            del engine
-            torch.cuda.empty_cache()
+            methods["cuda_graph_ms"] = (lambda: engine.runner.decode([seq]), 50)
 
+        samples = {k: [] for k in methods}
+        for _ in range(rounds):
+            for name, (fn, iters) in methods.items():
+                samples[name].append(timed(fn, warmup=3, iters=iters) * 1e3)
+        row = {"context": n} | {k: statistics.median(v) for k, v in samples.items()}
+        row["spread_pct"] = max(100 * (max(v) - min(v)) / statistics.median(v) for v in samples.values())
         rows.append(row)
         print("  ".join(f"{k} {v:8.2f}" for k, v in row.items()))
+        del engine
+        if device == "cuda":
+            torch.cuda.empty_cache()
     return rows
 
 
@@ -114,6 +119,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lengths", default="64,128,256,512,1024,2048,4096")
     ap.add_argument("--max-tokens", type=int, default=256)
+    ap.add_argument("--rounds", type=int, default=5)
     args = ap.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -121,7 +127,7 @@ def main():
     model = load_qwen2(CKPT, device=device, dtype=dtype)
     tok = Tokenizer(CKPT)
 
-    rows = step_latency(model, [int(x) for x in args.lengths.split(",")], device, dtype)
+    rows = step_latency(model, [int(x) for x in args.lengths.split(",")], device, dtype, args.rounds)
     e2e = end_to_end(model, tok, device, args.max_tokens)
 
     out = save("decode", {"dtype": str(dtype), "step_latency": rows, "end_to_end": e2e})
