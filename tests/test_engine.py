@@ -88,6 +88,26 @@ def test_streaming_callback_sees_every_token(model, tok, prompts):
     assert seen == seq.output
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="cuda graphs need a gpu")
+def test_cuda_graph_decode_matches_eager(model, tok, prompts):
+    params = SamplingParams(temperature=0.0, max_tokens=30)
+    eager = Engine(model, tok.eos_ids, max_batch=4, max_len=256, cuda_graphs=False).generate(prompts, params)
+    graphed = Engine(model, tok.eos_ids, max_batch=4, max_len=256, cuda_graphs=True)
+    assert graphed.runner.graphed is not None
+    assert graphed.generate(prompts, params) == eager
+    assert graphed.cache.used == 0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="cuda graphs need a gpu")
+def test_cuda_graph_seeded_sampling_matches_single(model, tok, prompts):
+    engine = Engine(model, tok.eos_ids, max_batch=3, max_len=256, cuda_graphs=True)
+    params = [SamplingParams(temperature=0.8, top_k=50, max_tokens=20, seed=i) for i in range(len(prompts))]
+    seqs = [engine.add(p, sp) for p, sp in zip(prompts, params)]
+    engine.run()
+    for seq, p, sp in zip(seqs, prompts, params):
+        assert seq.output == reference(model, tok, p, sp)
+
+
 def test_slot_reuse_does_not_leak_old_kv(model, tok, prompts):
     params = SamplingParams(temperature=0.0, max_tokens=12)
     engine = Engine(model, tok.eos_ids, max_batch=1, max_len=256)

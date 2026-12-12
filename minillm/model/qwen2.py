@@ -70,14 +70,23 @@ class Attention(nn.Module):
             k, v = cache.update(self.layer_idx, k, v)
 
         kv_len = k.shape[2]
-        causal = False
         if mask is None and t > 1:
-            if kv_len == t:
-                causal = True
-            else:
-                mask = torch.ones(t, kv_len, dtype=torch.bool, device=x.device).tril(kv_len - t)
-        out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, is_causal=causal, enable_gqa=True)
+            mask = torch.ones(t, kv_len, dtype=torch.bool, device=x.device).tril(kv_len - t)
+        out = grouped_attention(q, k, v, mask)
         return self.o(out.transpose(1, 2).reshape(b, t, -1))
+
+
+def grouped_attention(q, k, v, mask=None):
+    b, h, t, d = q.shape
+    kv_heads = k.shape[1]
+    group = h // kv_heads
+    q = q.reshape(b, kv_heads, group * t, d)
+    if mask is not None:
+        if mask.dim() == 2:
+            mask = mask[None, None]
+        mask = mask.repeat(1, 1, group, 1) if t > 1 else mask
+    out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+    return out.reshape(b, h, t, d)
 
 
 class MLP(nn.Module):

@@ -8,13 +8,15 @@ from minillm.engine.slot_cache import SlotCache
 
 
 class Engine:
-    def __init__(self, model, eos_ids=(), max_batch=32, max_len=2048, max_prefill_tokens=4096):
+    def __init__(self, model, eos_ids=(), max_batch=32, max_len=2048, max_prefill_tokens=4096, cuda_graphs=None):
         self.model = model
         self.eos_ids = set(eos_ids)
         self.device = model.embed.weight.device
+        if cuda_graphs is None:
+            cuda_graphs = self.device.type == "cuda"
         self.cache = SlotCache(model.cfg, max_batch, max_len, self.device, model.embed.weight.dtype)
         self.scheduler = Scheduler(self.cache, max_batch, max_prefill_tokens)
-        self.runner = ModelRunner(model, self.cache)
+        self.runner = ModelRunner(model, self.cache, cuda_graphs=cuda_graphs)
         self.steps = 0
 
     def add(self, prompt, params: SamplingParams | None = None, on_token=None):

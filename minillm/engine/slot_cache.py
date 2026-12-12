@@ -3,11 +3,13 @@ import torch
 
 class SlotCache:
     def __init__(self, cfg, num_slots, max_len, device, dtype):
-        shape = (cfg.num_hidden_layers, num_slots, cfg.num_key_value_heads, max_len, cfg.head_dim)
+        padded = -(-max_len // 16) * 16
+        shape = (cfg.num_hidden_layers, num_slots, cfg.num_key_value_heads, padded, cfg.head_dim)
         self.k = torch.zeros(shape, device=device, dtype=dtype)
         self.v = torch.zeros(shape, device=device, dtype=dtype)
         self.num_slots = num_slots
         self.max_len = max_len
+        self.capacity = shape[3]
         self.free = list(range(num_slots - 1, -1, -1))
 
     def allocate(self):
@@ -28,6 +30,9 @@ class SlotCache:
     def decode_view(self, slots, write_pos, kv_len):
         return _DecodeView(self, slots, write_pos, kv_len)
 
+    def full_view(self, write_pos):
+        return _FullView(self, write_pos)
+
     @property
     def nbytes(self):
         return self.k.nbytes + self.v.nbytes
@@ -45,6 +50,21 @@ class _PrefillView:
 
     def advance(self, n):
         self.length += n
+
+
+class _FullView:
+    def __init__(self, cache, write_pos):
+        self.cache = cache
+        self.write_pos = write_pos
+        self.rows = torch.arange(cache.num_slots, device=cache.k.device)
+
+    def update(self, layer, k, v):
+        self.cache.k[layer, self.rows, :, self.write_pos] = k[:, :, 0]
+        self.cache.v[layer, self.rows, :, self.write_pos] = v[:, :, 0]
+        return self.cache.k[layer], self.cache.v[layer]
+
+    def advance(self, n):
+        pass
 
 
 class _DecodeView:

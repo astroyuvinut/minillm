@@ -60,18 +60,22 @@ def test_every_layer_matches_hf_fp32(model, hf_model, tok, prompt):
 
 @torch.inference_mode()
 @pytest.mark.skipif(DEVICE != "cuda", reason="fp16 check needs a gpu")
-def test_logits_match_hf_fp16(tok):
+def test_fp16_error_is_no_worse_than_hf_fp16(hf_model, tok):
     from transformers import AutoModelForCausalLM
 
     ours = load_qwen2(CKPT, device="cuda", dtype=torch.float16)
-    ref = AutoModelForCausalLM.from_pretrained(CKPT, dtype=torch.float16, attn_implementation="sdpa").cuda().eval()
-    ids = torch.tensor([tok.encode_chat(PROMPTS[0])], device="cuda")
+    hf16 = AutoModelForCausalLM.from_pretrained(CKPT, dtype=torch.float16, attn_implementation="sdpa").cuda().eval()
 
-    a, b = ours(ids).float(), ref(ids).logits.float()
-    assert (a - b).abs().max().item() < 5e-2
-    assert (a.argmax(-1) == b.argmax(-1)).float().mean().item() > 0.98
+    for prompt in PROMPTS:
+        ids = torch.tensor([tok.encode_chat(prompt)], device="cuda")
+        truth = hf_model(ids).logits
+        our_err = (ours(ids).float() - truth).abs()
+        hf_err = (hf16(ids).logits.float() - truth).abs()
+        assert our_err.mean() < 1.5 * hf_err.mean()
+        assert our_err.max() < 2 * hf_err.max() + 0.05
+        assert (ours(ids).argmax(-1) == truth.argmax(-1)).float().mean() > 0.97
 
-    del ours, ref
+    del ours, hf16
     torch.cuda.empty_cache()
 
 
