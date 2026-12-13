@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import Magnet from "./reactbits/Magnet/Magnet";
+import { HUES } from "../lib/allocator";
 import { REPO_URL } from "../lib/data";
 import { useScrollTo } from "../lib/motion";
 import { GitHubMark } from "./Icons";
@@ -23,16 +25,20 @@ export default function Nav() {
   return (
     <header className={`nav${scrolled ? " scrolled" : ""}`}>
       <div className="page nav-inner">
-        <a className="brand" href="#top" onClick={(e) => { e.preventDefault(); scrollTo("#top"); }}>
-          <span className="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span>
+        <a className="brand cursor-target" href="#top" onClick={(e) => { e.preventDefault(); scrollTo("#top"); }}>
+          <span className="brand-mark" aria-hidden="true">
+            {HUES.map((h) => <span key={h} style={{ background: h }} />)}
+          </span>
           minillm
         </a>
         <nav className="nav-links" aria-label="Sections">
           {LINKS.map(([href, label]) => (
-            <button key={href} type="button" onClick={() => scrollTo(href)}>{label}</button>
+            <button key={href} type="button" className="cursor-target" onClick={() => scrollTo(href)}>{label}</button>
           ))}
-          <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub"><GitHubMark /></a>
-          <button type="button" className="nav-cta" onClick={() => scrollTo("#console")}>Live console</button>
+          <a className="cursor-target" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub"><GitHubMark /></a>
+          <Magnet padding={40} magnetStrength={3} maxOffset={10}>
+            <button type="button" className="nav-cta cursor-target" onClick={() => scrollTo("#console")}>Try it live</button>
+          </Magnet>
         </nav>
       </div>
     </header>

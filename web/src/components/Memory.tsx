@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import CountUp from "./reactbits/CountUp/CountUp";
+import { HUES } from "../lib/allocator";
 import { fmt, memoryResult } from "../lib/data";
 import { gsap, useGSAP } from "../lib/motion";
 
@@ -7,7 +8,7 @@ const COLS = 24;
 const ROWS = 16;
 const CELLS = COLS * ROWS;
 
-type Cell = { state: "free" | "used" | "reserved"; shade: number };
+type Cell = { state: "free" | "used" | "reserved"; shade: number; hue: string };
 
 function rng(seed: number) {
   return () => {
@@ -19,12 +20,13 @@ function rng(seed: number) {
 function contiguousLayout(requests: number, waste: number): Cell[] {
   const rand = rng(7);
   const reserve = Math.floor(CELLS / requests);
-  const cells: Cell[] = Array.from({ length: CELLS }, () => ({ state: "free", shade: 1 }));
+  const cells: Cell[] = Array.from({ length: CELLS }, () => ({ state: "free", shade: 1, hue: "" }));
   for (let r = 0; r < requests; r++) {
     const used = Math.max(2, Math.round(reserve * (1 - waste) * (0.55 + rand() * 0.9)));
-    const shade = 0.5 + rand() * 0.5;
+    const shade = 0.55 + rand() * 0.45;
+    const hue = HUES[r % HUES.length];
     for (let i = 0; i < reserve; i++) {
-      cells[r * reserve + i] = { state: i < Math.min(used, reserve) ? "used" : "reserved", shade };
+      cells[r * reserve + i] = { state: i < Math.min(used, reserve) ? "used" : "reserved", shade, hue };
     }
   }
   return cells;
@@ -39,10 +41,10 @@ function pagedLayout(requests: number, waste: number): Cell[] {
     const j = Math.floor(rand() * (i + 1));
     [owners[i], owners[j]] = [owners[j], owners[i]];
   }
-  const shades = Array.from({ length: requests }, () => 0.45 + rand() * 0.55);
-  const cells: Cell[] = owners.map((o) => ({ state: "used", shade: shades[o] }));
+  const shades = Array.from({ length: requests }, () => 0.55 + rand() * 0.45);
+  const cells: Cell[] = owners.map((o) => ({ state: "used", shade: shades[o], hue: HUES[o % HUES.length] }));
   for (let k = 0; k < reserved; k++) cells[Math.floor(rand() * cells.length)].state = "reserved";
-  while (cells.length < CELLS) cells.push({ state: "free", shade: 1 });
+  while (cells.length < CELLS) cells.push({ state: "free", shade: 1, hue: "" });
   return cells;
 }
 
@@ -50,7 +52,11 @@ function Grid({ cells, label }: { cells: Cell[]; label: string }) {
   return (
     <div className="blocks" role="img" aria-label={label}>
       {cells.map((c, i) => (
-        <span key={i} className={`block ${c.state}`} style={c.state === "used" ? { opacity: c.shade } : undefined} />
+        <span
+          key={i}
+          className={`block ${c.state}`}
+          style={c.state === "free" ? undefined : ({ "--hue": c.hue, "--shade": c.shade } as React.CSSProperties)}
+        />
       ))}
     </div>
   );
@@ -66,14 +72,6 @@ export default function Memory() {
     () => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".memory-panel", {
-          y: 24,
-          opacity: 0,
-          duration: 0.8,
-          ease: "expo.out",
-          stagger: 0.12,
-          scrollTrigger: { trigger: ".memory-grid", start: "top 80%" },
-        });
         root.current!.querySelectorAll<HTMLElement>(".memory-panel").forEach((panel, i) => {
           gsap.from(panel.querySelectorAll(".block.used, .block.reserved"), {
             scale: 0.2,
@@ -104,33 +102,33 @@ export default function Memory() {
           <article className="memory-panel bad">
             <header>
               <h3>Contiguous</h3>
-              <span>reserve prompt + max_tokens</span>
+              <span>reserves prompt plus max tokens</span>
             </header>
             <Grid cells={contiguousCells} label={`Contiguous allocation: ${contiguous.peak} requests fit, ${Math.round(contiguous.waste * 100)}% reserved but unused`} />
             <div className="memory-stats">
               <div><div className="value num">{contiguous.peak}</div><div className="label">peak concurrent</div></div>
-              <div><div className="value num hl"><CountUp to={contiguous.waste * 100} decimals={0} suffix="%" trigger="view" /></div><div className="label">reserved, unused</div></div>
+              <div><div className="value num"><CountUp to={contiguous.waste * 100} decimals={0} suffix="%" trigger="view" /></div><div className="label">reserved, unused</div></div>
               <div><div className="value num">{fmt(contiguous.tokS)}</div><div className="label">tok/s</div></div>
             </div>
           </article>
           <article className="memory-panel good">
             <header>
               <h3>Paged</h3>
-              <span>allocate blocks on demand</span>
+              <span>hands out blocks on demand</span>
             </header>
             <Grid cells={pagedCells} label={`Paged allocation: ${paged.peak} requests fit, ${(paged.waste * 100).toFixed(1)}% reserved but unused`} />
             <div className="memory-stats">
-              <div><div className="value num hl"><CountUp to={paged.peak} decimals={0} trigger="view" /></div><div className="label">peak concurrent</div></div>
+              <div><div className="value num"><CountUp to={paged.peak} decimals={0} trigger="view" /></div><div className="label">peak concurrent</div></div>
               <div><div className="value num"><CountUp to={paged.waste * 100} decimals={1} suffix="%" trigger="view" /></div><div className="label">reserved, unused</div></div>
               <div><div className="value num">{fmt(paged.tokS)}</div><div className="label">tok/s</div></div>
             </div>
           </article>
         </div>
         <div className="legend">
-          <span><i style={{ background: "var(--accent)" }} />holding tokens, shade = request</span>
-          <span><i className="block reserved" style={{ display: "inline-block" }} />reserved but empty</span>
-          <span><i style={{ background: "var(--fill-2)" }} />free</span>
-          <span>When the paged pool fills, the newest request is preempted and recomputed. It happened {paged.preemptions} times in this run; outputs stay token-identical.</span>
+          <span><i className="swatch-used" />holding tokens, one colour per request</span>
+          <span><i className="swatch-reserved" />reserved for a request but empty</span>
+          <span><i className="swatch-free" />free</span>
+          <p>When the paged pool fills, the newest request is preempted and recomputed later. That happened {paged.preemptions} times in this run, and every output stayed token-identical.</p>
         </div>
       </div>
     </section>

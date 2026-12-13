@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import SpotlightCard from "./reactbits/SpotlightCard/SpotlightCard";
 import { device, fmt } from "../lib/data";
 import { ScrollTrigger, gsap, useGSAP } from "../lib/motion";
 
@@ -26,7 +25,7 @@ const STAGES = [
     title: "Prefill",
     body: "Chunks from several prompts are packed into one row with a segment-aware causal mask, then replayed from a CUDA graph chosen by chunk length and key width.",
     spec: [
-      ["32-token chunk", "55 → 5.6 ms"],
+      ["32-token chunk", "55 ms down to 5.6"],
       ["graphs", "chunk × key-width buckets"],
       ["mask", "same segment, not future"],
     ],
@@ -35,8 +34,8 @@ const STAGES = [
     title: "Decode",
     body: "One CUDA graph replays the whole batched step. A Triton kernel reads keys and values straight from the paged pool and splits long contexts across thread blocks.",
     spec: [
-      ["step, 4k context", "10.6 → 4.9 ms"],
-      ["launches per step", "~1,100 → 1"],
+      ["step, 4k context", "10.6 ms down to 4.9"],
+      ["launches per step", "about 1,100 down to 1"],
       ["weights", "fp16 or fused INT8"],
     ],
   },
@@ -72,23 +71,17 @@ export default function Pipeline() {
             invalidateOnRefresh: true,
           },
         });
-        gsap.to(".pipeline-progress span", {
-          scaleX: 1,
-          ease: "none",
-          scrollTrigger: { trigger: ".pipeline-pin", start: "top top", end: () => `+=${Math.max(0, distance())}`, scrub: true },
-        });
-        gsap.from(".stage", {
-          opacity: 0.35,
-          stagger: 0.12,
-          ease: "power2.out",
-          scrollTrigger: { trigger: ".pipeline-pin", start: "top 70%", end: "top top", scrub: true },
+        const cells = gsap.utils.toArray<HTMLElement>(".pipeline-progress i");
+        ScrollTrigger.create({
+          trigger: ".pipeline-pin",
+          start: "top top",
+          end: () => `+=${Math.max(0, distance())}`,
+          onUpdate: (self) => {
+            const lit = Math.round(self.progress * cells.length);
+            cells.forEach((c, i) => c.classList.toggle("on", i < lit));
+          },
         });
         return () => tween.kill();
-      });
-      mm.add("(max-width: 960px) and (prefers-reduced-motion: no-preference)", () => {
-        gsap.utils.toArray<HTMLElement>(".stage").forEach((el) =>
-          gsap.from(el, { y: 24, opacity: 0, duration: 0.8, ease: "expo.out", scrollTrigger: { trigger: el, start: "top 88%" } }),
-        );
       });
       ScrollTrigger.refresh();
       return () => mm.revert();
@@ -110,10 +103,8 @@ export default function Pipeline() {
         <div className="page">
           <div className="pipeline-track">
             {STAGES.map((s, i) => (
-              <SpotlightCard key={s.title} className="stage" spotlightColor="rgba(197, 244, 103, 0.22)" intensity={0.5} borderGlow={0.5} grain={0.06}>
-                <div className="stage-index">
-                  <span><b>{String(i + 1).padStart(2, "0")}</b> / 05</span>
-                </div>
+              <article key={s.title} className="stage">
+                <div className="stage-index" aria-hidden="true">{i + 1}</div>
                 <h3>{s.title}</h3>
                 <p>{s.body}</p>
                 <ul>
@@ -121,10 +112,13 @@ export default function Pipeline() {
                     <li key={k}><span>{k}</span><span>{v}</span></li>
                   ))}
                 </ul>
-              </SpotlightCard>
+              </article>
             ))}
           </div>
-          <div className="pipeline-progress" aria-hidden="true"><span /></div>
+          <div className="pipeline-progress" aria-hidden="true">
+            {Array.from({ length: 16 }, (_, i) => <i key={i} />)}
+            <span>one block, sixteen tokens</span>
+          </div>
         </div>
       </div>
     </section>

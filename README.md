@@ -299,7 +299,7 @@ npm install
 npm run dev
 ```
 
-Motion uses [Lenis](https://github.com/darkroomengineering/lenis), [GSAP](https://gsap.com), [Vanta](https://github.com/tengbao/vanta) and components from [React Bits](https://github.com/DavidHDev/react-bits); everything respects `prefers-reduced-motion`, and the WebGL background loads lazily and pauses off screen. Licenses are listed in [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md).
+The hero is a live simulation of the paged allocator on a canvas: each coloured block is a 16-token KV block owned by one request, requests arrive, grow, finish and get preempted, and you can hover a block to see its owner or click to submit a request. Motion uses [Lenis](https://github.com/darkroomengineering/lenis), [GSAP](https://gsap.com) and components from [React Bits](https://github.com/DavidHDev/react-bits); everything respects `prefers-reduced-motion`, and the simulation pauses off screen. Licenses are listed in [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md).
 
 ## Run it
 

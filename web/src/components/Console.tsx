@@ -10,8 +10,8 @@ import {
   type Stats,
   type StreamResult,
 } from "../lib/api";
+import { HUES } from "../lib/allocator";
 import { device, fmt } from "../lib/data";
-import { gsap, useGSAP } from "../lib/motion";
 
 type Turn = Message & { meta?: StreamResult; error?: string };
 type Status = "checking" | "online" | "offline";
@@ -22,7 +22,12 @@ const SUGGESTIONS = [
   "Give me three tips for writing a clear commit message.",
 ];
 
-const METER_CELLS = 64;
+const METER_CELLS = 128;
+
+function weightsLabel(w?: string) {
+  if (!w) return "";
+  return w.startsWith("w8") ? "INT8 weights" : `${w} weights`;
+}
 
 function useStats(endpoint: string, fast: boolean) {
   const [stats, setStats] = useState<Stats | null>(null);
@@ -88,17 +93,6 @@ export default function Console() {
   }, [onCpu]);
   const last = [...turns].reverse().find((t) => t.meta)?.meta;
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".console", { y: 32, opacity: 0, duration: 0.9, ease: "expo.out", scrollTrigger: { trigger: ".console", start: "top 85%" } });
-      });
-      return () => mm.revert();
-    },
-    { scope: root },
-  );
-
   useEffect(() => {
     const el = transcript.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -159,14 +153,19 @@ export default function Console() {
         <div className="console">
           <div className="console-main">
             <div className="console-bar">
-              <span className={`status-dot ${status}`} aria-hidden="true" />
-              <span>
-                {status === "online" && stats
-                  ? `${stats.model} · ${stats.hardware ?? stats.device ?? "unknown device"} · ${stats.weights ?? ""}`
-                  : status === "checking" ? "connecting…" : "engine offline"}
+              <span className={`status status-${status}`}>
+                {status === "online" && stats ? (
+                  <>
+                    <b>Live</b> on {stats.hardware ?? stats.device ?? "an unknown device"}, {weightsLabel(stats.weights)}
+                  </>
+                ) : status === "checking" ? (
+                  "Connecting to the engine"
+                ) : (
+                  "Not connected"
+                )}
               </span>
               <form className="endpoint" onSubmit={(e) => { e.preventDefault(); applyEndpoint(); }}>
-                <span>endpoint</span>
+                <span>Endpoint</span>
                 <input
                   aria-label="Engine endpoint"
                   value={draftEndpoint}
@@ -225,7 +224,7 @@ export default function Console() {
             {turns.length === 0 && (
               <div className="suggestions">
                 {SUGGESTIONS.map((s) => (
-                  <button key={s} type="button" onClick={() => send(s)} disabled={busy || status !== "online"}>{s}</button>
+                  <button key={s} type="button" className="cursor-target" onClick={() => send(s)} disabled={busy || status !== "online"}>{s}</button>
                 ))}
               </div>
             )}
@@ -245,9 +244,9 @@ export default function Console() {
                 }}
               />
               {busy ? (
-                <button type="button" className="stop" onClick={() => abort.current?.abort()}>Stop</button>
+                <button type="button" className="stop cursor-target" onClick={() => abort.current?.abort()}>Stop</button>
               ) : (
-                <button type="submit" disabled={!input.trim() || status !== "online"}>Send</button>
+                <button type="submit" className="cursor-target" disabled={!input.trim() || status !== "online"}>Send</button>
               )}
             </form>
           </div>
@@ -256,16 +255,18 @@ export default function Console() {
             <div className="side-section">
               <div className="side-title">Last response</div>
               <div className="metric-grid">
-                <Metric value={last?.ttftMs != null ? fmt(last.ttftMs) : "–"} unit="ms" label="time to first token" />
-                <Metric value={tokS ? fmt(tokS, 1) : "–"} unit="tok/s" label="decode speed" />
-                <Metric value={last ? String(last.promptTokens) : "–"} label="prompt tokens" />
-                <Metric value={last ? String(last.completionTokens) : "–"} label="output tokens" />
+                <Metric value={last?.ttftMs != null ? fmt(last.ttftMs) : "–"} unit="ms" label="Time to first token" />
+                <Metric value={tokS ? fmt(tokS, 1) : "–"} unit="tok/s" label="Decode speed" />
+                <Metric value={last ? String(last.promptTokens) : "–"} label="Prompt tokens" />
+                <Metric value={last ? String(last.completionTokens) : "–"} label="Output tokens" />
               </div>
             </div>
             <div className="side-section">
               <div className="side-title">KV cache</div>
               <div className="kv-meter" aria-hidden="true">
-                {Array.from({ length: METER_CELLS }, (_, i) => <span key={i} className={i < lit ? "on" : ""} />)}
+                {Array.from({ length: METER_CELLS }, (_, i) => (
+                  <span key={i} className={i < lit ? "on" : ""} style={{ "--hue": HUES[i % HUES.length] } as React.CSSProperties} />
+                ))}
               </div>
               <div className="kv-caption">
                 <span>{stats ? `${fmt(stats.kv_blocks_used)} / ${fmt(stats.kv_blocks)} blocks` : "–"}</span>
@@ -275,21 +276,21 @@ export default function Console() {
             <div className="side-section">
               <div className="side-title">Engine</div>
               <div className="metric-grid">
-                <Metric value={stats ? String(stats.running) : "–"} label="running" />
-                <Metric value={stats ? String(stats.waiting) : "–"} label="waiting" />
-                <Metric value={stats ? `${Math.round(stats.prefix_hit_rate * 100)}` : "–"} unit="%" label="prefix cache hits" />
-                <Metric value={stats ? fmt(stats.requests_finished) : "–"} label="requests served" />
+                <Metric value={stats ? String(stats.running) : "–"} label="Running" />
+                <Metric value={stats ? String(stats.waiting) : "–"} label="Waiting" />
+                <Metric value={stats ? `${Math.round(stats.prefix_hit_rate * 100)}` : "–"} unit="%" label="Prefix cache hits" />
+                <Metric value={stats ? fmt(stats.requests_finished) : "–"} label="Requests served" />
               </div>
             </div>
             <div className="side-section">
               <div className="side-title">Sampling</div>
               <div className="controls">
                 <div className="control">
-                  <label htmlFor="max-tokens"><span>max tokens</span><span>{maxTokens}</span></label>
+                  <label htmlFor="max-tokens"><span>Max tokens</span><span>{maxTokens}</span></label>
                   <input id="max-tokens" type="range" min={16} max={1024} step={16} value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} />
                 </div>
                 <div className="control">
-                  <label htmlFor="temperature"><span>temperature</span><span>{temperature.toFixed(2)}</span></label>
+                  <label htmlFor="temperature"><span>Temperature</span><span>{temperature.toFixed(2)}</span></label>
                   <input id="temperature" type="range" min={0} max={1.5} step={0.05} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
                 </div>
               </div>
