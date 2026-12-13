@@ -1193,6 +1193,32 @@ code {
   color: var(--metal-2);
 }
 
+.md .math-display {
+  margin: 4px 0 14px;
+  padding: 14px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--metal);
+}
+
+.md .math-display .katex-display {
+  margin: 0;
+}
+
+.md .math .katex {
+  font-size: 1.08em;
+}
+
+.md .math-display .katex {
+  font-size: 1.22em;
+}
+
+.md .math-raw {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--dim);
+}
+
 .footer {
   padding: 40px 0 56px;
   border-top: 1px solid var(--trace);
